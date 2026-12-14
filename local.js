@@ -138,8 +138,9 @@ const LocalDrive=(()=>{
     // start and end inside the same small road network.
     if(!chosen&&(exact||metres(p,other)<600))chosen=near[0];
     if(chosen){
-      const d=chosen.d,preferred=publicRoad(chosen);
-      return near.filter(s=>s.d<=d+2&&s.d>=d-.001&&(!preferred||publicRoad(s)))
+      const d=chosen.d,preferred=publicRoad(chosen),cname=g.labels?.(chosen.e);
+      const sameStreet=s=>cname&&g.labels?.(s.e)===cname&&s.d<=Math.min(localRadius,d+35);
+      return near.filter(s=>(s.d<=d+2||sameStreet(s))&&s.d>=d-.001&&(!preferred||publicRoad(s)))
         .map(s=>({...s,adjusted:d>first+2}));
     }
     if(exact)return [];
@@ -275,15 +276,24 @@ const LocalDrive=(()=>{
       const res=await solve(g,line[i],line[j],s,t,check,signal,()=>{},work,false,true);
       const base=origHits(i,j);
       const hits=res?check(res.line).length:Infinity;
-      const out={safe:hits<=base,excess:hits===Infinity?999:Math.max(0,hits-base),adaptPts:res?res.line.map(xy):null};
+      const adaptPts=res?res.line.map(xy):null;
+      let div=0;
+      if(adaptPts&&adaptPts.length>=2){
+        for(let k=i+1;k<j;k++){
+          let d=Infinity;
+          for(let m=1;m<adaptPts.length;m++){const sd=segDist(pts[k],adaptPts[m-1],adaptPts[m]);if(sd<d)d=sd}
+          if(d>div)div=d;
+        }
+      }
+      const out={safe:hits<=base,excess:hits===Infinity?999:Math.max(0,hits-base),adaptPts,div};
       cache.set(key,out);
       return out;
     }
-    function pickSplit(i,j,adaptPts){
+    function pickSplit(i,j,adaptPts,minGap=50){
       let best=-1,chosen=-1;
-      for(let pass=0;pass<2&&chosen<0;pass++){
+      for(let pass=0;pass<(minGap<=50?2:1)&&chosen<0;pass++){
         for(let k=i+1;k<j;k++){
-          if(pass===0&&(metres(line[i],line[k])<50||metres(line[k],line[j])<50))continue;
+          if(pass===0&&(metres(line[i],line[k])<minGap||metres(line[k],line[j])<minGap))continue;
           if(pass===0&&check([line[k],line[k]]).length)continue;
           let d=Infinity;
           if(adaptPts&&adaptPts.length>=2){
@@ -334,9 +344,33 @@ const LocalDrive=(()=>{
         }
       }
     }
+    async function reinforce(){
+      while(indices.length-2<maxVia){
+        let worst=null;
+        for(let t=0;t<indices.length-1;t++){
+          const i=indices[t],j=indices[t+1];
+          if(j-i<=1)continue;
+          const segLen=metres(line[i],line[j]);
+          if(segLen<400)continue;
+          const info=await adaptiveCheck(i,j);
+          let bend=0;
+          for(let k=i+1;k<j;k++){const d=segDist(pts[k],pts[i],pts[j]);if(d>bend)bend=d}
+          const roads=new Set();
+          if(g.labels)for(let k=i;k<j;k++){const nm=g.labels(edges[k]);if(nm)roads.add(nm)}
+          const turns=Math.max(0,roads.size-1);
+          if(!(info.div>150||bend>400||(segLen>2000&&turns>=2)))continue;
+          const rank=info.div*2+bend+(turns>=2?segLen*0.15:0);
+          const k=pickSplit(i,j,info.div>150?info.adaptPts:null,150);
+          if(k>=0&&(!worst||rank>worst.rank))worst={rank,k};
+        }
+        if(!worst)break;
+        indices.push(worst.k);indices.sort((a,b)=>a-b);
+      }
+    }
     await fill();
     await prune();
     if(indices.length-2<maxVia){await fill();await prune();}
+    if(indices.length-2<maxVia)await reinforce();
     let unsafeCount=0;
     for(let t=0;t<indices.length-1;t++){
       if(!(await adaptiveCheck(indices[t],indices[t+1])).safe)unsafeCount++;
