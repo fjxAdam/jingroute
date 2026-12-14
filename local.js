@@ -344,6 +344,33 @@ const LocalDrive=(()=>{
         }
       }
     }
+    async function anchorMinor(){
+      const stretches=[];
+      let s=-1;
+      for(let k=0;k<edges.length;k++){
+        const isMinor=rank(g,edges[k])<=2;
+        if(isMinor&&s<0)s=k;
+        if((!isMinor||k===edges.length-1)&&s>=0){
+          const e=isMinor?k+1:k;
+          if(s>0&&e<L-1)stretches.push({s,e,len:metres(line[s],line[e])});
+          s=-1;
+        }
+      }
+      stretches.sort((a,b)=>b.len-a.len);
+      for(const st of stretches){
+        if(indices.length-2>=maxVia)break;
+        if(indices.some(idx=>idx>=st.s&&idx<=st.e))continue;
+        let best=-1,chosen=-1;
+        for(let k=st.s;k<=st.e;k++){
+          if(k<=0||k>=L-1)continue;
+          if(metres(line[0],line[k])<40||metres(line[k],line[L-1])<40)continue;
+          if(check([line[k],line[k]]).length)continue;
+          const d=Math.min(metres(line[st.s],line[k]),metres(line[k],line[st.e]));
+          if(d>best){best=d;chosen=k}
+        }
+        if(chosen>0&&!indices.includes(chosen)){indices.push(chosen);indices.sort((a,b)=>a-b)}
+      }
+    }
     async function reinforce(){
       while(indices.length-2<maxVia){
         let worst=null;
@@ -370,6 +397,7 @@ const LocalDrive=(()=>{
     await fill();
     await prune();
     if(indices.length-2<maxVia){await fill();await prune();}
+    if(indices.length-2<maxVia)await anchorMinor();
     if(indices.length-2<maxVia)await reinforce();
     let unsafeCount=0;
     for(let t=0;t<indices.length-1;t++){
