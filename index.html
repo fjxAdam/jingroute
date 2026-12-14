@@ -70,9 +70,6 @@ footer summary{font-weight:bold}
 #os{font:inherit;font-size:14px;padding:7px;border-radius:8px;border:1px solid #c9dadd;background:#fff;color:#12394c}
 #wayList{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 #wayList button{width:auto;background:#e2eaf8;border-radius:8px;color:#204684;font-size:13px;font-weight:500;text-align:left;padding:6px 9px}
-.verifyRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 10px}
-#amapVerify{width:auto;font-size:13px;padding:7px 12px;background:#e3f0ef;color:#0c695d;border-radius:8px}
-#amapStatus{font-size:13px;line-height:1.5;color:#12394c}
 #qrWrap{display:flex;align-items:center;gap:14px}
 #qr{width:min(100%,242px);height:auto;image-rendering:pixelated;display:block;background:white;margin:auto}
 #qrHint,.note{font-size:13px;line-height:1.6;margin:8px 0}
@@ -128,7 +125,6 @@ footer summary{font-weight:bold}
 <div class="transferRow"><strong>带途经点到手机</strong><select id="os" aria-label="接收路线的手机"><option value="ios">iPhone</option><option value="android">安卓</option></select></div>
 <p id="handoff"></p>
 <div id="wayList"></div>
-<div class="verifyRow"><button type="button" id="amapVerify">用高德实测复核途经点</button><span id="amapStatus" role="status"></span></div>
 <a id="go" class="mobileOnly">直接打开高德 App ↗</a>
 <div id="qrWrap"><canvas id="qr" aria-label="所选路线的高德 App 直达二维码"></canvas><p id="qrHint"></p></div>
 <button type="button" id="copy">复制 iPhone 高德直达链接</button>
@@ -197,7 +193,6 @@ function clearRoute(){
  transfer=null;chosenRoute=null;
  el('whole').hidden=true;el('tripTitle').hidden=true;el('nativeLink').value='';
  el('wayList').replaceChildren();el('webGo').removeAttribute('href');
- el('amapStatus').textContent='';el('amapVerify').disabled=false;
  revision++;
  activeRequest?.abort();
  track=[];selectedPoints=[];
@@ -282,7 +277,6 @@ function openStop(i){
 }
 function links(route){
  transfer=TripLinks.plan(route);
- el('amapStatus').textContent='';
  el('wayList').replaceChildren();
  transfer.stops.forEach((p,i)=>{
    const btn=document.createElement('button');btn.type='button';
@@ -335,74 +329,6 @@ function updateDevice(){
 el('os').onchange=updateDevice;
 el('copy').onclick=()=>copyText(el('nativeLink').value,el('copy'),el('nativeLink'));
 el('copyWeb').onclick=()=>copyText(el('link').value,el('copyWeb'),el('link'));
-function amapDivergePoint(routeLine,amapLine,existingVia){
- const xy=([x,y])=>[(x-116.4)*85300,(y-39.9)*111100];
- const seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)};
- const rPts=routeLine.map(xy),aPts=amapLine.map(xy),taken=existingVia.map(xy);
- let best=-1,chosen=-1;
- for(let k=1;k<rPts.length-1;k++){
-   if(Math.hypot(rPts[k][0]-rPts[0][0],rPts[k][1]-rPts[0][1])<60||
-      Math.hypot(rPts[k][0]-rPts.at(-1)[0],rPts[k][1]-rPts.at(-1)[1])<60)continue;
-   if(taken.some(p=>Math.hypot(p[0]-rPts[k][0],p[1]-rPts[k][1])<60))continue;
-   if(check([routeLine[k],routeLine[k]]).length)continue;
-   let d=Infinity;
-   for(let m=1;m<aPts.length;m++){const sd=seg(rPts[k],aPts[m-1],aPts[m]);if(sd<d)d=sd}
-   if(d>best){best=d;chosen=k}
- }
- return chosen;
-}
-el('amapVerify').onclick=async()=>{
- if(!chosenRoute||!transfer)return;
- const key=el('key').value.trim();
- if(!key){
-   el('settings').open=true;
-   el('amapStatus').textContent='请先配置高德 Web 服务 Key，再进行高德实测复核。';
-   return;
- }
- const id=revision,root=activeRequest=new AbortController();
- el('amapVerify').disabled=true;
- try{
-   const baseCount=check(chosenRoute.line).length;
-   let via=transfer.via.slice();
-   for(let round=0;round<3;round++){
-     if(id!==revision)return;
-     el('amapStatus').textContent=round?'正在用高德重新复核补充后的 '+via.length+' 个途经点…':'正在请求高德实测复核当前途经点…';
-     const q=new URLSearchParams({key,origin:TripLinks.fmt(transfer.from),destination:TripLinks.fmt(transfer.to),strategy:32,show_fields:'polyline,cost'});
-     if(via.length)q.set('waypoints',via.map(TripLinks.fmt).join(';'));
-     const paths=await driving(q,root,msg=>{if(id===revision)el('amapStatus').textContent=msg});
-     if(id!==revision)return;
-     if(!Array.isArray(paths)||!paths.length)throw Error('高德未返回可行路线');
-     const amapRoute=JingRouting.parsePath(paths[0],transfer.from,transfer.to);
-     const hits=check(amapRoute.line);
-     if(hits.length<=baseCount){
-       track=amapRoute.line;selectedPoints=hits.map(([x,y])=>[116.4+x/85300,39.9+y/111100]);draw();
-       const km=(amapRoute.distance/1000).toFixed(2);
-       const mins=amapRoute.duration?'，约 '+Math.ceil(amapRoute.duration/60)+' 分钟':'';
-       el('amapStatus').textContent='高德实测通过：按当前 '+via.length+' 个途经点，高德路线经过 '+hits.length+' 个点位（'+km+' 公里'+mins+'）。';
-       return;
-     }
-     if(round<2&&via.length<TripLinks.MAX_VIA){
-       const k=amapDivergePoint(chosenRoute.line,amapRoute.line,via);
-       if(k>0){
-         const next=via.slice();next.push(chosenRoute.line[k]);
-         next.sort((a,b)=>chosenRoute.line.indexOf(a)-chosenRoute.line.indexOf(b));
-         via=next;
-         chosenRoute.via=via;
-         chosenRoute.viaInfo={sufficient:false,unsafeCount:hits.length,maxVia:TripLinks.MAX_VIA,verified:true};
-         links(chosenRoute);
-         continue;
-       }
-     }
-     track=amapRoute.line;selectedPoints=hits.map(([x,y])=>[116.4+x/85300,39.9+y/111100]);draw();
-     el('amapStatus').textContent='高德实测仍经过 '+hits.length+' 个点位（可能受高德实时封路或绕行偏好影响）。地图已标出高德实际路线，建议切换「高德在线」或使用下方分段导航。';
-     return;
-   }
- }catch(err){
-   if(id===revision)el('amapStatus').textContent='高德复核失败：'+(err.name==='AbortError'?'请求超时':err.message);
- }finally{
-   if(id===revision){activeRequest=null;el('amapVerify').disabled=false}
- }
-};
 function renderResults(ans){
  const candidates=ans.options||[ans];
  const km=c=>(c.route.distance/1000).toFixed(2);
@@ -416,7 +342,7 @@ function renderResults(ans){
      const btn=document.createElement('button'),left=document.createElement('span'),right=document.createElement('span');
      btn.type='button';btn.classList.toggle('warn',c.count>0);
      left.textContent=(i===0?'推荐 · ':'')+c.kind;
-     right.textContent=km(c)+' 公里 · '+c.count+' 个点位'+(c.amapVerified?' · 高德已验':'');
+     right.textContent=km(c)+' 公里 · '+c.count+' 个点位';
      btn.append(left,right);btn.onclick=()=>choose(i);el('choices').append(btn);
    });
  }
@@ -440,8 +366,7 @@ function renderResults(ans){
          el('tripTitle').textContent+=' · '+(k?'终':'起')+'点改接'+road+'，距选点约 '+(k?d1:d0)+' 米';
        }
      }
-     const dur=c.amapVerified&&c.route.duration?'，约 '+Math.ceil(c.route.duration/60)+' 分钟':'';
-     el('notice').textContent=(c.amapVerified?'本地规划 + 高德实测 · ':'本地规划 · ')+km(c)+' 公里'+dur+' · '+c.count+' 个点位。'+
+     el('notice').textContent='本地规划 · '+km(c)+' 公里 · '+c.count+' 个点位。'+
        (ans.gateNote||'')+(c.minor>0?'含约 '+c.minor+' 米住宅区或服务道路。':'')+
        (c.adjusted?'附近道路不通或距选点较远，已换接入道路。':'')+
        '驾车起点距所选位置约 '+d0+' 米，终点约 '+d1+' 米。'+
@@ -453,12 +378,6 @@ function renderResults(ans){
      el('notice').textContent='找到候选路线 · '+km(c)+' 公里'+duration+'。已检查 '+c.checked+' 条，绿色路线未经过已收录点位的 40 米范围。';
    }
    active=null;links(c.route);
-   if(c.amapVerified){
-     const dur=c.route.duration?'，约 '+Math.ceil(c.route.duration/60)+' 分钟':'';
-     el('amapStatus').textContent='高德实测通过：按当前 '+transfer.via.length+' 个途经点，高德路线经过 '+c.count+' 个点位（'+km(c)+' 公里'+dur+'）。';
-   }else if(c.amapError){
-     el('amapStatus').textContent='高德自动复核未完成：'+c.amapError;
-   }
    if(!el('key').value.trim())useStreets=true;
    fitTrack();
    map.scrollIntoView({block:'center'});
@@ -496,44 +415,6 @@ el('route').onsubmit=async e=>{
      (n,k)=>show('第 '+n+' 次算路 · 已检查 '+k+' 条候选路线…'));
    if(id!==revision)return;
    if(!ans.route)return show(ans.message);
-   if(local&&key&&ans.options?.length){
-     for(let i=0;i<ans.options.length;i++){
-       if(id!==revision)return;
-       const c=ans.options[i],from=c.route.line[0],to=c.route.line.at(-1),baseLine=c.route.line,baseCount=c.count;
-       let via=(c.route.via||[]).slice();
-       show('正在用高德实测验证候选方案 '+(i+1)+'/'+ans.options.length+'…');
-       try{
-         for(let round=0;round<2;round++){
-           const q=new URLSearchParams({key,origin:TripLinks.fmt(from),destination:TripLinks.fmt(to),strategy:32,show_fields:'polyline,cost'});
-           if(via.length)q.set('waypoints',via.map(TripLinks.fmt).join(';'));
-           const paths=await driving(q,root,show);
-           if(id!==revision)return;
-           if(!Array.isArray(paths)||!paths.length)break;
-           const amapRoute=JingRouting.parsePath(paths[0],from,to);
-           const hits=check(amapRoute.line);
-           if(hits.length>baseCount&&round===0&&via.length<TripLinks.MAX_VIA){
-             const k=amapDivergePoint(baseLine,amapRoute.line,via);
-             if(k>0){
-               via=[...via,baseLine[k]].sort((a,b)=>baseLine.indexOf(a)-baseLine.indexOf(b));
-               continue;
-             }
-           }
-           c.route={...c.route,line:amapRoute.line,distance:amapRoute.distance,duration:amapRoute.duration,via,
-             viaInfo:{sufficient:hits.length<=baseCount,unsafeCount:hits.length,maxVia:TripLinks.MAX_VIA,verified:true}};
-           c.count=hits.length;
-           c.points=hits.map(([x,y])=>[116.4+x/85300,39.9+y/111100]);
-           c.amapVerified=true;
-           break;
-         }
-       }catch(err){
-         if(err.cancelled)throw err;
-         c.amapError=err.message;
-       }
-     }
-     ans.options.sort((x,y)=>x.count-y.count||x.route.distance-y.route.distance);
-     ans.route=ans.options[0].route;
-     ans.count=ans.options[0].count;
-   }
    show('');
    ans.gateNote=(pois.start?.access?'从校门外（'+pois.start.access+'）出发。':'')+
      (pois.end?.access?'驾车终点在校门外（'+pois.end.access+'），不含校内行程。':'')+

@@ -480,7 +480,7 @@ const LocalDrive=(()=>{
       o.route.viaInfo={sufficient:wp.sufficient,unsafeCount:wp.unsafeCount,maxVia:wp.maxVia,verified:true};
       delete o._path;
     }
-    options.sort((x,y)=>x.count-y.count||x.route.distance-y.route.distance);
+    options.sort((x,y)=>x.count-y.count||Number(x.secondary)-Number(y.secondary)||(x.route.distance+4*x.minor)-(y.route.distance+4*y.minor));
     return {...options[0],options,corridor};
   }
   return {search,open,namesFor};
