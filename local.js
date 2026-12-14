@@ -308,10 +308,11 @@ const LocalDrive=(()=>{
       for(let t=k;t<L-1;t++){fwd+=metres(line[t],line[t+1]);if(isJunction(t+1)||fwd>=150)break}
       return Math.min(back,fwd);
     };
-    function pickSplit(i,j,adaptPts,minGap=50){
+    function pickSplit(i,j,adaptPts,minGap=50,onlySixth=false){
       let best=-1e9,chosen=-1;
       for(let pass=0;pass<(minGap<=50?2:1)&&chosen<0;pass++){
         for(let k=i+1;k<j;k++){
+          if(onlySixth&&!inSixthRing(line[k]))continue;
           if(pass===0&&(metres(line[i],line[k])<minGap||metres(line[k],line[j])<minGap))continue;
           if(pass===0&&check([line[k],line[k]]).length)continue;
           let d=Infinity;
@@ -363,6 +364,7 @@ const LocalDrive=(()=>{
         }
       }
     }
+    const inSixthRing=p=>p[0]>=116.09&&p[0]<=116.73&&p[1]>=39.68&&p[1]<=40.18;
     async function anchorMinor(){
       const stretches=[];
       let s=-1;
@@ -378,6 +380,7 @@ const LocalDrive=(()=>{
       stretches.sort((a,b)=>b.len-a.len);
       for(const st of stretches){
         if(indices.length-2>=maxVia)break;
+        if(!inSixthRing(line[st.s])&&!inSixthRing(line[st.e]))continue;
         if(indices.some(idx=>idx>st.s&&idx<st.e))continue;
         let best=-1,chosen=-1;
         for(let k=st.s+1;k<st.e;k++){
@@ -411,6 +414,7 @@ const LocalDrive=(()=>{
         for(let t=0;t<indices.length-1;t++){
           const i=indices[t],j=indices[t+1];
           if(j-i<=1)continue;
+          if(!inSixthRing(line[i])&&!inSixthRing(line[j]))continue;
           const segLen=metres(line[i],line[j]);
           if(segLen<400)continue;
           const info=await adaptiveCheck(i,j);
@@ -421,7 +425,7 @@ const LocalDrive=(()=>{
           const turns=Math.max(0,roads.size-1);
           if(!(info.div>150||bend>400||(segLen>2000&&turns>=2)))continue;
           const rank=info.div*2+bend+(turns>=2?segLen*0.15:0);
-          const k=pickSplit(i,j,info.div>150?info.adaptPts:null,150);
+          const k=pickSplit(i,j,info.div>150?info.adaptPts:null,150,true);
           if(k>=0&&(!worst||rank>worst.rank))worst={rank,k};
         }
         if(!worst)break;
