@@ -47,11 +47,11 @@ const JingRouting=(()=>{
         if(v.length!==2||v.some(n=>!n.trim()||!Number.isFinite(+n))||Math.abs(+v[0])>180||Math.abs(+v[1])>85)
           throw Error('路线坐标不完整');
         const p=v.map(Number),prev=line[line.length-1];
-        if(!i&&dist(xy(p),xy(prev))>(line.length===1?300:100))throw Error('路线分段不连续或偏离所选位置');
+        if(!i&&dist(xy(p),xy(prev))>(line.length===1?800:350))throw Error('路线分段不连续或偏离所选位置');
         if(prev[0]!==p[0]||prev[1]!==p[1])line.push(p);
       }
     }
-    if(line.length<2||dist(xy(line[line.length-1]),xy(b))>300)throw Error('路线终点偏离所选位置');
+    if(line.length<2||dist(xy(line[line.length-1]),xy(b))>800)throw Error('路线终点偏离所选位置');
     line.push(b);
     return {line,distance:Number(path.distance),duration:Number(path.cost?.duration)||0,restricted:String(path.restriction)==='1'};
   }
