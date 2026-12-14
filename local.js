@@ -295,9 +295,18 @@ const LocalDrive=(()=>{
       for(let j=g.off[v];j<g.off[v+1];j++)if(g.to[j]===u)return true;
       return false;
     };
-    const isMidBlock=k=>{
-      const u=g.to[edges[k-1]],v=g.from[edges[k-1]];
-      return (g.off[u+1]-g.off[u])<=2&&(g.off[v+1]-g.off[v])<=2;
+    const isJunction=k=>{
+      if(k<=0||k>=L-1)return true;
+      const u=g.to[edges[k-1]];
+      if((g.off[u+1]-g.off[u])>2)return true;
+      if(g.labels&&g.labels(edges[k-1])!==g.labels(edges[k]))return true;
+      return false;
+    };
+    const clearDist=k=>{
+      let back=0,fwd=0;
+      for(let t=k-1;t>=0;t--){back+=metres(line[t],line[t+1]);if(isJunction(t)||back>=150)break}
+      for(let t=k;t<L-1;t++){fwd+=metres(line[t],line[t+1]);if(isJunction(t+1)||fwd>=150)break}
+      return Math.min(back,fwd);
     };
     function pickSplit(i,j,adaptPts,minGap=50){
       let best=-1e9,chosen=-1;
@@ -314,8 +323,8 @@ const LocalDrive=(()=>{
           }else{
             d=segDist(pts[k],pts[i],pts[j]);
           }
-          const e=edges[k-1];
-          const score=d+(isTwoWay(e)?120:0)+(isMidBlock(k)?60:0);
+          const e=edges[k-1],cd=clearDist(k);
+          const score=d+(isTwoWay(e)?120:0)+Math.min(120,cd)-(cd<35?200:0);
           if(score>best){best=score;chosen=k}
         }
       }
@@ -374,7 +383,8 @@ const LocalDrive=(()=>{
         for(let k=st.s+1;k<st.e;k++){
           if(metres(line[0],line[k])<40||metres(line[k],line[L-1])<40)continue;
           if(check([line[k],line[k]]).length)continue;
-          const d=Math.min(metres(line[st.s],line[k]),metres(line[k],line[st.e]))+(isTwoWay(edges[k-1])?40:0)+(isMidBlock(k)?20:0);
+          const cd=clearDist(k);
+          const d=Math.min(metres(line[st.s],line[k]),metres(line[k],line[st.e]))+(isTwoWay(edges[k-1])?40:0)+Math.min(60,cd)-(cd<25?100:0);
           if(d>best){best=d;chosen=k}
         }
         if(chosen>0){
