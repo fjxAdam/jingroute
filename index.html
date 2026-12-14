@@ -416,7 +416,7 @@ function renderResults(ans){
      const btn=document.createElement('button'),left=document.createElement('span'),right=document.createElement('span');
      btn.type='button';btn.classList.toggle('warn',c.count>0);
      left.textContent=(i===0?'推荐 · ':'')+c.kind;
-     right.textContent=km(c)+' 公里 · '+c.count+' 个点位';
+     right.textContent=km(c)+' 公里 · '+c.count+' 个点位'+(c.amapVerified?' · 高德已验':'');
      btn.append(left,right);btn.onclick=()=>choose(i);el('choices').append(btn);
    });
  }
@@ -440,7 +440,8 @@ function renderResults(ans){
          el('tripTitle').textContent+=' · '+(k?'终':'起')+'点改接'+road+'，距选点约 '+(k?d1:d0)+' 米';
        }
      }
-     el('notice').textContent='本地规划 · '+km(c)+' 公里 · '+c.count+' 个点位。'+
+     const dur=c.amapVerified&&c.route.duration?'，约 '+Math.ceil(c.route.duration/60)+' 分钟':'';
+     el('notice').textContent=(c.amapVerified?'本地规划 + 高德实测 · ':'本地规划 · ')+km(c)+' 公里'+dur+' · '+c.count+' 个点位。'+
        (ans.gateNote||'')+(c.minor>0?'含约 '+c.minor+' 米住宅区或服务道路。':'')+
        (c.adjusted?'附近道路不通或距选点较远，已换接入道路。':'')+
        '驾车起点距所选位置约 '+d0+' 米，终点约 '+d1+' 米。'+
@@ -452,6 +453,12 @@ function renderResults(ans){
      el('notice').textContent='找到候选路线 · '+km(c)+' 公里'+duration+'。已检查 '+c.checked+' 条，绿色路线未经过已收录点位的 40 米范围。';
    }
    active=null;links(c.route);
+   if(c.amapVerified){
+     const dur=c.route.duration?'，约 '+Math.ceil(c.route.duration/60)+' 分钟':'';
+     el('amapStatus').textContent='高德实测通过：按当前 '+transfer.via.length+' 个途经点，高德路线经过 '+c.count+' 个点位（'+km(c)+' 公里'+dur+'）。';
+   }else if(c.amapError){
+     el('amapStatus').textContent='高德自动复核未完成：'+c.amapError;
+   }
    if(!el('key').value.trim())useStreets=true;
    fitTrack();
    map.scrollIntoView({block:'center'});
@@ -489,6 +496,44 @@ el('route').onsubmit=async e=>{
      (n,k)=>show('第 '+n+' 次算路 · 已检查 '+k+' 条候选路线…'));
    if(id!==revision)return;
    if(!ans.route)return show(ans.message);
+   if(local&&key&&ans.options?.length){
+     for(let i=0;i<ans.options.length;i++){
+       if(id!==revision)return;
+       const c=ans.options[i],from=c.route.line[0],to=c.route.line.at(-1),baseLine=c.route.line,baseCount=c.count;
+       let via=(c.route.via||[]).slice();
+       show('正在用高德实测验证候选方案 '+(i+1)+'/'+ans.options.length+'…');
+       try{
+         for(let round=0;round<2;round++){
+           const q=new URLSearchParams({key,origin:TripLinks.fmt(from),destination:TripLinks.fmt(to),strategy:32,show_fields:'polyline,cost'});
+           if(via.length)q.set('waypoints',via.map(TripLinks.fmt).join(';'));
+           const paths=await driving(q,root,show);
+           if(id!==revision)return;
+           if(!Array.isArray(paths)||!paths.length)break;
+           const amapRoute=JingRouting.parsePath(paths[0],from,to);
+           const hits=check(amapRoute.line);
+           if(hits.length>baseCount&&round===0&&via.length<TripLinks.MAX_VIA){
+             const k=amapDivergePoint(baseLine,amapRoute.line,via);
+             if(k>0){
+               via=[...via,baseLine[k]].sort((a,b)=>baseLine.indexOf(a)-baseLine.indexOf(b));
+               continue;
+             }
+           }
+           c.route={...c.route,line:amapRoute.line,distance:amapRoute.distance,duration:amapRoute.duration,via,
+             viaInfo:{sufficient:hits.length<=baseCount,unsafeCount:hits.length,maxVia:TripLinks.MAX_VIA,verified:true}};
+           c.count=hits.length;
+           c.points=hits.map(([x,y])=>[116.4+x/85300,39.9+y/111100]);
+           c.amapVerified=true;
+           break;
+         }
+       }catch(err){
+         if(err.cancelled)throw err;
+         c.amapError=err.message;
+       }
+     }
+     ans.options.sort((x,y)=>x.count-y.count||x.route.distance-y.route.distance);
+     ans.route=ans.options[0].route;
+     ans.count=ans.options[0].count;
+   }
    show('');
    ans.gateNote=(pois.start?.access?'从校门外（'+pois.start.access+'）出发。':'')+
      (pois.end?.access?'驾车终点在校门外（'+pois.end.access+'），不含校内行程。':'')+
