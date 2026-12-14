@@ -1,0 +1,907 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>京行 · 六环内点位绕行</title><meta name="referrer" content="no-referrer"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" href="icon.svg">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef4f6;color:#122e43;font:16px/1.6 system-ui,sans-serif}main{max-width:490px;margin:7vh auto;padding:20px}section{background:white;border-radius:24px;overflow:hidden;box-shadow:0 18px 50px #173c5312}header{background:#12394c;color:white;padding:26px;position:relative}svg{position:absolute;right:0;top:0;height:100%;width:44%}h1{margin:6px 0 0;font-size:27px}small{color:#92e8ce;letter-spacing:2px}form{padding:24px}label{font-weight:600;display:block}input,button,a{display:block;width:100%;padding:14px;border-radius:12px;font:inherit}input{background:#f4f7fa;border:1px solid #dbe5ea;margin:7px 0 18px;color:inherit}button,a{background:#007866;color:white;border:0;text-align:center;text-decoration:none;cursor:pointer;font-weight:bold}p,footer{font-size:14px;color:#546c7a}footer{padding:15px}#copy{background:#e6f6f1;color:#006453;margin-top:10px}#link{font-size:13px}#error{color:#ae361d}
+
+main{max-width:620px;margin:1vh auto;padding:10px}header{padding:16px 24px}form{padding:16px}
+.pick{background:#edf3f6;color:#14394a;text-align:left;margin-bottom:6px;padding:10px;font-size:15px;border:2px solid transparent}.pick.active{border-color:#008270;background:#e5f7f0}
+#map{position:relative;aspect-ratio:4/3;background:#e6edf0;overflow:hidden;border-radius:14px;touch-action:none;cursor:crosshair}#map img{width:100%;height:100%;display:block;pointer-events:none}#map img[hidden]{display:none}
+.pin{position:absolute;transform:translate(-50%,-50%);background:#00816d;border:2px solid white;border-radius:50%;color:white;width:28px;text-align:center;pointer-events:none;box-shadow:0 1px 6px #1236}#pEnd{background:#c44527}
+#tools{display:flex;gap:6px;margin:8px 0}#tools button{background:#edf3f6;color:#14394a;padding:8px;font-size:15px}#hint{margin:8px 0}summary{cursor:pointer}
+
+.summary,.legend{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:13px;color:#526975;margin-bottom:12px}
+.summary b{color:#a53e29}.legend span:first-child{color:#be4530}.legend span:nth-child(2){color:#007866}
+#layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#preview{position:absolute;bottom:10px;left:10px;color:#354f60;background:#fffd;border-radius:7px;padding:5px 9px;font-size:12px;pointer-events:none}
+#settings{margin:0 0 12px;font-size:14px}
+#settings[open]{background:#f3f7f8;border-radius:12px;padding:12px}
+#settings label{display:block;margin-top:8px}
+#key{background:white;margin:5px 0 10px}
+#settings button{padding:9px}
+#settings p{font-size:12px;margin-bottom:0}
+#notice{background:#e8f7f1;color:#0e5348;padding:14px;border-radius:12px}
+#search:disabled{opacity:.65}
+footer a{font:inherit;color:#006b60;background:none;padding:0;display:inline;text-decoration:underline}
+footer summary{font-weight:bold}
+#map{background:#edf2f3}
+@media(max-width:420px){form{padding:12px}header{padding:14px}h1{font-size:22px}.pick{font-size:14px}.legend{font-size:12px}#tools button{font-size:13px}}
+
+.place{position:relative;margin-bottom:10px}
+.place-line{display:flex;align-items:center;gap:8px;border:1px solid #dbe5ea;background:#f6f9fa;border-radius:13px;padding:5px 6px 5px 12px}
+.place-line:focus-within{border-color:#008270;box-shadow:0 0 0 2px #00827018;background:#fff}
+.place label{font-size:14px;white-space:nowrap;color:#007866}
+#endBox label{color:#b64023}
+.place input{background:none;padding:9px 0;margin:0;min-width:0;flex:1;border:none;outline:none;font-size:16px}
+.place .pick{flex:none;width:auto;padding:7px 9px;margin:0;text-align:center;font-size:13px;font-weight:500;border-width:1px;border-radius:9px}
+.place-detail{font-size:13px;color:#526975;overflow-wrap:anywhere}
+.place-detail:not(:empty){padding:4px 4px 0}
+.choices{position:absolute;top:100%;left:0;right:0;margin-top:3px;background:white;border:1px solid #dce6ea;border-radius:12px;box-shadow:0 10px 26px #12394c26;z-index:4;max-height:min(36vh,290px);overflow-y:auto;overscroll-behavior:contain}
+.choices button{padding:10px 14px;text-align:left;display:block;border-radius:0;background:white;color:#173849;font-size:15px;overflow-wrap:anywhere}
+.choices button+button{border-top:1px solid #eef3f5}
+.choices button:hover,.choices [aria-selected=true]{background:#e5f7f0}
+.choices span{display:block;color:#536b79;font-size:13px;font-weight:400}
+#legs{font-size:14px;margin:10px 0}#legList a{background:#e6f6f1;color:#006453;margin:6px 0;padding:10px}
+#handoff{color:#354f60}
+.source{font-size:12px;color:#4a6475;margin:4px 0 10px}
+.source a{display:inline;padding:0;background:transparent;color:#007160;text-decoration:underline;font:inherit}
+.mode{display:flex;align-items:center;gap:12px;font-size:14px}
+.mode select{margin-left:auto;border:1px solid #dbe5ea;font:inherit;color:#12394c;padding:7px 10px;border-radius:8px;background:#f4f8fa}
+#togglePoints{color:#315e6b;background:#eaf2f6;width:auto;padding:6px 10px;font-size:13px}
+.legend{margin-bottom:0}
+
+#street{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
+.compare{display:flex;align-items:center;gap:10px;margin-bottom:7px;font-size:12px;color:#476273}
+#baseSwitch,#exampleCrossing{font-size:13px;background:#e3f0ef;color:#0c695d;padding:7px 10px;width:auto;border-radius:8px;white-space:nowrap}
+#exampleCrossing{margin-top:10px}
+#map img{position:absolute;inset:0}
+#choices{display:grid;gap:8px}
+#choices button{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:14px;color:#244153;background:#f2f6f8;border:1px solid #dbe6e9;padding:11px 10px;flex-wrap:wrap}
+#choices button[aria-pressed=true]{background:#e2f6ee;border-color:#007866;color:#006b59}
+#choices button.warn[aria-pressed=true],#notice.warn{background:#fff3dc;color:#843d05;border-color:#cd7428}
+#countsNote{font-size:12px}#itinerary{font-size:15px;color:#163c50;overflow-wrap:anywhere}
+#comparison{color:#133e51;font-weight:600}
+#tripExample{width:auto;color:#006453;background:#eef6f4;font-size:13px;padding:7px 10px;margin:10px 0}
+
+#tripTitle{font-size:14px;color:#113b4c;font-weight:700;margin:6px 0}
+#whole{background:#d6eee7!important;color:#00624d!important}#tools button{padding:8px 3px}
+#tools{flex-wrap:wrap}#tools button{flex:1 1 auto;width:auto;white-space:nowrap}
+.pin{pointer-events:none;z-index:2}
+.send{border-radius:16px;background:#f3f7f8;padding:15px;margin:14px 0}
+.transferRow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#os{font:inherit;font-size:14px;padding:7px;border-radius:8px;border:1px solid #c9dadd;background:#fff;color:#12394c}
+#wayList{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+#wayList button{width:auto;background:#e2eaf8;border-radius:8px;color:#204684;font-size:13px;font-weight:500;text-align:left;padding:6px 9px}
+#qrWrap{display:flex;align-items:center;gap:14px}
+#qr{width:min(100%,242px);height:auto;image-rendering:pixelated;display:block;background:white;margin:auto}
+#qrHint,.note{font-size:13px;line-height:1.6;margin:8px 0}
+#qrWrap[hidden],#go[hidden],#qr[hidden]{display:none}
+#copy{background:#006f60;color:#fff}
+#nativeLink,#link{font:12px/1.4 monospace;padding:10px;background:#fff;margin-bottom:6px}
+#copyWeb{background:#e7efef;color:#006453;margin:8px 0}
+#legList a{font-size:13px}#legList button{padding:6px 9px;font-size:13px;margin-bottom:8px;color:#244153;background:#e3e9ef}
+#browserPreview{font-size:14px;margin:10px 0}
+@media(max-width:520px){#qrWrap{display:block}#qr{max-width:100%}.send{padding:12px}}
+</style><main><section><header><small>京行 / 北京</small><h1>进京证点位绕行</h1><svg viewBox="0 0 180 120" fill="none" stroke="#397080" stroke-width="2"><path d="M5 0L150 120M90 0L180 75M0 75L80 0M65 120L180 15"/><path stroke="#70e6bf" stroke-width="5" d="M30 92L70 52H112L142 22"/><g fill="white" stroke="#0a9980" stroke-width="4"><circle cx="30" cy="92" r="8"/><circle cx="142" cy="22" r="8"/></g></svg></header>
+<form id="route">
+<div class="summary"><b id="db">正在读取本地点位</b><span id="date"></span></div>
+<details id="settings"><summary>高德服务设置 · Web 服务 Key（自动保存）</summary>
+<label>Web 服务 Key<input id="key" type="password" autocomplete="off"></label><button type="button" id="reload">保存并加载地图</button>
+<label for="scaleFix" style="margin-top:12px">高德底图对齐</label><select id="scaleFix" style="width:100%;padding:9px;font:inherit"><option value="1">校正一级缩放（默认）</option><option value="0">原始比例</option></select><p>仅在个人设备上使用。密钥以明文保存在此浏览器本地，清空输入框即可删除。地点搜索、出入口查询和在线底图会把关键词、地点 ID 和地图中心发送给高德。只有在线算路或打开链接才会发送路线参数。在线算路一次最多尝试 7 组算路参数。遇到高德限流时，每组最多再试 2 次。</p></details>
+
+<input type="hidden" id="start"><input type="hidden" id="end">
+<div class="place" id="startBox">
+  <div class="place-line">
+    <label for="startQuery">起点</label>
+    <input type="search" autocomplete="off" spellcheck="false" id="startQuery" placeholder="搜索地点，如天安门" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="startList" enterkeyhint="search" maxlength="80">
+    <button type="button" class="pick" id="sPick" aria-label="在地图选择起点">地图选点</button>
+  </div>
+  <div class="place-detail" id="startDetail" role="status"></div>
+  <div class="choices" role="listbox" aria-label="起点搜索结果" id="startList" hidden></div>
+</div>
+<div class="place" id="endBox">
+  <div class="place-line">
+    <label for="endQuery">终点</label>
+    <input type="search" autocomplete="off" spellcheck="false" id="endQuery" placeholder="搜索地点，如北京南站" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="endList" enterkeyhint="search" maxlength="80">
+    <button type="button" class="pick" id="ePick" aria-label="在地图选择终点">地图选点</button>
+  </div>
+  <div class="place-detail" id="endDetail" role="status"></div>
+  <div class="choices" role="listbox" aria-label="终点搜索结果" id="endList" hidden></div>
+</div>
+<p id="hint" role="status"></p>
+<div id="tripTitle" hidden></div>
+<div id="map"><canvas id="street" width="800" height="600" hidden aria-label="本地道路示意"></canvas><img id="tile" hidden draggable="false" alt="高德地图"><canvas id="layer" width="800" height="600" aria-label="点位与候选路线"></canvas><span hidden id="preview">点位分布预览 · 未加载道路底图</span><span hidden class="pin" id="pStart">起</span><span hidden class="pin" id="pEnd">终</span></div>
+<div id="tools"><button type="button" id="minus">− 缩小</button><button type="button" id="plus">＋ 放大</button><button type="button" id="whole" hidden>全程</button><button type="button" id="reset">北京全图</button><button type="button" id="swap">互换</button></div>
+<div class="compare"><button type="button" id="baseSwitch" aria-pressed="false">对照本地路网</button><span id="mapStatus"></span></div>
+<div class="legend"><span>● 进京证点位</span><span id="legendLine">━ 已检查路线</span><button id="togglePoints" type="button" aria-pressed="true">隐藏红点</button></div>
+<div class="source">红点按原始坐标显示。放大后，浅红圈表示约 40 米的筛选范围，隐藏红点不影响算路。</div>
+<div class="mode"><label for="engine">路线规划</label><select id="engine"><option value="local" selected>本地路网</option><option value="online">高德在线</option></select></div>
+<div class="source" id="engineInfo"></div>
+<div class="source">路网 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://download.geofabrik.de/asia/china/beijing/" target="_blank" rel="noopener">Geofabrik 北京</a> · ODbL</div>
+<button id="search">自动查找绕行路线</button>
+<p id="error" role="status"></p>
+<div hidden id="result">
+<p id="comparison"></p><div id="choices" role="group" aria-label="候选路线"></div>
+<p id="notice"></p><p id="itinerary"></p>
+<p id="countsNote" hidden>起终标记为驾车端点，空心圆为原选点，虚线表示间距。仅统计实际驾车折线约 40 米内的不同收录点位，不区分方向、主辅路或上下层，不含选点与实际驾车起终点之间的空隙。数量不等于抓拍概率。</p><div class="send">
+<div class="transferRow"><strong>带途经点到手机</strong><select id="os" aria-label="接收路线的手机"><option value="ios">iPhone</option><option value="android">安卓</option></select></div>
+<p id="handoff"></p>
+<div id="wayList"></div>
+<a id="go" class="mobileOnly">直接打开高德 App ↗</a>
+<div id="qrWrap"><canvas id="qr" aria-label="所选路线的高德 App 直达二维码"></canvas><p id="qrHint"></p></div>
+<button type="button" id="copy">复制 iPhone 高德直达链接</button>
+<input readonly aria-label="App 直达链接" id="nativeLink">
+<p class="note" id="phoneTip"></p>
+<details id="legs" hidden><summary>App 仍漏点？按每个途经点分段</summary><p>每段只传起终点，把下一处途经点设为本段终点。请在安全停车时操作，并核对路线。</p><div id="legList"></div></details>
+</div>
+<details id="browserPreview"><summary>高德网页预览（不用于转到 App）</summary>
+<p id="webNote"></p><a id="webGo" target="_blank" rel="noopener">打开网页预览 ↗</a>
+<button type="button" id="copyWeb">复制预览链接</button><input readonly aria-label="高德网页预览" id="link">
+</details></div>
+<button id="tripExample" type="button">示例 · 龙锦苑二区 → 朱辛庄地铁站</button><p>搜索结果优先显示北京地区。也可以点「地图选点」，然后在地图上选位置。</p>
+
+</form></section>
+<footer>
+<details id="pointInfo"><summary>点位来源与筛选范围</summary>
+<button type="button" id="exampleCrossing">查看回南北路与科星西路交叉口</button>
+<p>仅采用<a href="https://www.jinjing365.com/wap/" target="_blank" rel="noopener">进京网公开地图</a>中<a href="https://www.jinjing365.com/about/?19.html" target="_blank" rel="noopener">图例</a>所示的红色类别，剔除标题含六环外、高峰等标记的记录。混色、停用及其他类别未纳入。按证件类型筛选，不按六环边界切割。部分点位未经确认。</p>
+<p id="update"></p><p>按平面距离约 40 米筛选，不区分方向、桥上桥下和主辅路。这个半径不代表抓拍范围，点位可能遗漏或已变化。网页链接最多保留一个途经点。</p></details>
+<p>绕开点位不改变进京证和限行要求。进入六环路（不含）以内道路仍需按规定办证。<a href="https://www.beijing.gov.cn/fuwu/bmfw/bmzt/jjz/" target="_blank" rel="noopener">查看进京证办理指南 ↗</a></p></footer></main>
+<script src="qr-lib.js"></script>
+<script src="handoff.js"></script>
+<script src="points.js"></script>
+<script src="routing.js"></script>
+<script src="local.js?v=2"></script>
+<script src="atlas.js"></script>
+<script src="places.js"></script>
+<script>
+const el=id=>document.getElementById(id);
+const snapshot=window.JING_POINTS;
+let selectedPoints=[];
+const pois={start:null,end:null};
+const gates=new Map();
+async function endpoint(field,key,signal){
+ const initial=el(field).value,poi=pois[field];
+ if(!key||!poi||!/^B[0-9A-Za-z]{5,}$/.test(poi.id)||poi.coord!==initial)return initial;
+ if(!gates.has(poi.id)){
+   const ctrl=new AbortController(),abort=()=>ctrl.abort(),timer=setTimeout(abort,3500);
+   signal.addEventListener('abort',abort,{once:true});
+   try{
+     const q=new URLSearchParams({key,id:poi.id,show_fields:'navi'});
+     const res=await fetch('https://restapi.amap.com/v5/place/detail?'+q,{signal:ctrl.signal,cache:'no-store'});
+     const data=await res.json(),hit=data.pois?.find(p=>p.id===poi.id);
+     if(hit)gates.set(poi.id,hit.navi||{});
+   }catch{}finally{clearTimeout(timer);signal.removeEventListener('abort',abort)}
+ }
+ const nav=gates.get(poi.id),raw=nav?.[field==='start'?'exit_location':'entr_location'];
+ if(typeof raw!=='string')return initial;
+ const pin=pair(initial);
+ const valid=raw.split(';').filter(s=>/^\d+(?:\.\d+)?,\d+(?:\.\d+)?$/.test(s)).map(pair)
+   .filter(p=>Math.hypot((p[0]-pin[0])*85300,(p[1]-pin[1])*111100)<450);
+ if(!valid.length)return initial;
+ return TripLinks.fmt(valid[0]);
+}
+let check,track=[],activeRequest=null;
+try{
+ check=JingRouting.index(snapshot?.points);
+ el('db').textContent='● '+snapshot.points.length.toLocaleString('zh-CN')+' 个进京证点位';
+ el('date').textContent='最新记录 '+snapshot.latest;
+ el('update').textContent='本地数据更新于 '+snapshot.updated+'。数据不会实时更新。';
+}catch(err){el('db').textContent='点位加载失败，已暂停算路';el('date').textContent=err.message}
+const pair=s=>s.split(',').map(Number);
+let revision=0;
+try{el('key').value=localStorage.getItem('jingRouteKey')||''}catch{}
+function clearRoute(){
+ transfer=null;chosenRoute=null;
+ el('whole').hidden=true;el('tripTitle').hidden=true;el('nativeLink').value='';
+ el('wayList').replaceChildren();el('webGo').removeAttribute('href');
+ revision++;
+ activeRequest?.abort();
+ track=[];selectedPoints=[];
+ el('choices').replaceChildren();el('comparison').textContent='';
+ el('countsNote').hidden=true;el('notice').classList.remove('warn');
+ el('itinerary').textContent='';el('legendLine').textContent='━ 已检查路线';el('legendLine').style.color='';
+ el('search').disabled=false;
+ el('result').hidden=true;
+ el('go').removeAttribute('href');el('legList').replaceChildren();el('legs').hidden=true;el('legs').open=false;
+ el('link').value='';
+ el('error').textContent='';
+}
+el('route').oninput=e=>{
+ if(e.target===el("os")||e.target===el("scaleFix"))return;
+ clearRoute();
+ if(e.target===el('key'))try{
+ const key=e.target.value.trim();
+ if(key)localStorage.setItem('jingRouteKey',key);else localStorage.removeItem('jingRouteKey');
+ }catch{el('error').textContent='浏览器无法保存配置，当前页面仍可使用。'}
+};
+// Pace all driving calls in this page, even across separate planning runs.
+let nextDriveAt=0;
+const driveGap=1250;
+const rateError=d=>['10014','10019','10020','10021'].includes(String(d.infocode))||
+  /QPS_HAS_EXCEEDED_THE_LIMIT/i.test(String(d.info||''));
+function pause(ms,signal){
+ return new Promise((resolve,reject)=>{
+   function stop(){clearTimeout(timer);reject(Object.assign(Error('已取消'),{cancelled:true}))}
+   const timer=setTimeout(()=>{signal.removeEventListener('abort',stop);resolve()},ms);
+   if(signal.aborted)stop();else signal.addEventListener('abort',stop,{once:true});
+ });
+}
+async function driving(q,root,show){
+ for(let attempt=0;attempt<3;attempt++){
+   const wait=Math.max(0,nextDriveAt-performance.now());
+   if(wait>0)await pause(Math.ceil(wait),root.signal);
+   if(root.signal.aborted)throw Object.assign(Error('已取消'),{cancelled:true});
+   const ctrl=new AbortController(),abort=()=>ctrl.abort();
+   root.signal.addEventListener('abort',abort,{once:true});
+   const timer=setTimeout(abort,12000);
+   let data,after=0;
+   try{
+     nextDriveAt=performance.now()+driveGap;
+     const res=await fetch('https://restapi.amap.com/v5/direction/driving?'+q,{signal:ctrl.signal,cache:'no-store'});
+     if(res.status===429){
+       after=Number(res.headers.get('Retry-After'))*1000||0;
+       data={infocode:10021};
+     }else{
+       if(!res.ok)throw Error('HTTP '+res.status);
+       data=await res.json();
+     }
+   }finally{
+     clearTimeout(timer);root.signal.removeEventListener('abort',abort);
+   }
+   if(data.status=='1')return data.route?.paths??(String(data.count)==='0'?[]:undefined);
+   if(!rateError(data))throw Error('高德返回 '+(data.info||data.infocode||'未知错误'));
+   const delay=Math.max([2000,4000,6000][attempt],after);
+   nextDriveAt=performance.now()+delay;
+   if(attempt===2||delay>15000){
+     throw Object.assign(Error('高德正在限流，当前未完成全部路线检查。请稍后再试。'),{fatal:true});
+   }
+   show('高德暂时限流，'+Math.ceil(delay/1000)+' 秒后自动重试当前方案（'+(attempt+1)+'/2）…');
+ }
+}
+let transfer=null,chosenRoute=null;
+const isPhone=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+el('os').value=/Android/i.test(navigator.userAgent)?'android':'ios';
+async function copyText(value,btn,field){
+ try{await navigator.clipboard.writeText(value);btn.textContent='已复制'}
+ catch{
+   field.focus();field.select();
+   let ok=false;try{ok=document.execCommand('copy')}catch{}
+   btn.textContent=ok?'已复制':'已选中，请手动复制';
+ }
+}
+function pointName(i){
+ const dest=transfer.stops.length-1;
+ return i===0?'起点':i===dest?'终点':'P'+i;
+}
+function openStop(i){
+ center=transfer.stops[i].slice();zoom=17;active=null;loadMap();map.scrollIntoView({block:'center'});
+}
+function links(route){
+ transfer=TripLinks.plan(route);
+ el('wayList').replaceChildren();
+ transfer.stops.forEach((p,i)=>{
+   const btn=document.createElement('button');btn.type='button';
+   btn.textContent=pointName(i)+(transfer.labels[i]?' '+transfer.labels[i]:'');
+   if(i&&i<transfer.stops.length-1)btn.dataset.stop=i;
+   btn.title='地图定位 · '+TripLinks.fmt(p);btn.onclick=()=>openStop(i);
+   el('wayList').append(btn);
+ });
+ el('link').value=el('webGo').href=transfer.web;
+ el('webNote').textContent=transfer.main?'网页链接只带 P'+(transfer.via.indexOf(transfer.main)+1)+'。请用上方直达链接或二维码把全部途经点交给 App。':'网页只用于预览起终点。';
+ el('copyWeb').textContent='复制预览链接';
+ el('browserPreview').open=false;
+ updateDevice();
+}
+function updateDevice(){
+ if(!transfer)return;
+ const {from,to,via,stops,web}=transfer;
+ const os=el('os').value,label=os==='ios'?'iPhone':'安卓';
+ const native=TripLinks.make(os,from,to,via);
+ const safe=TripLinks.make(os,from,to,via,true);
+ el('nativeLink').value=native;
+ el('go').hidden=!isPhone;el('go').href=isPhone?native:web;
+ el('go').textContent='直接打开高德 App · '+via.length+' 个途经点 ↗';
+ el('copy').textContent='复制 '+label+' 高德直达链接';
+ el('handoff').textContent='直达链接带 '+via.length+' 个途经点。点下方名称可在地图核对位置。';
+ el('qrWrap').hidden=isPhone;
+ if(!isPhone){
+   try{TripLinks.qr(el('qr'),safe);el('qr').hidden=false;
+     el('qrHint').textContent='用'+label+'相机扫码尝试打开高德。若无法识别，请复制下方直达链接。'}
+   catch{el('qr').hidden=true;el('qrHint').textContent='本机未生成二维码，请复制下方链接。'}
+ }
+ el('phoneTip').textContent=isPhone?'高德会重新算路，请核对起终点和途经点。若有遗漏，可使用分段导航。':(os==='ios'?'发到 iPhone 后，复制整条 iosamap:// 链接，粘贴到 Safari 地址栏并前往。':'请用手机系统浏览器打开直达链接。')+
+ '打开后请核对'+(via.length?' P1'+(via.length>1?' 至 P'+via.length:'')+' 是否齐全。':'起终点。')+'高德仍会重新算路。';
+ el('legs').hidden=!via.length;el('legs').open=false;el('legList').replaceChildren();
+ if(via.length)for(let i=1;i<stops.length;i++){
+   const url=TripLinks.make(os,stops[i-1],stops[i]);
+   const a=document.createElement('a');a.href=url;
+   a.textContent='第 '+i+' 段 · '+pointName(i-1)+' → '+pointName(i)+' ↗';
+   const btn=document.createElement('button');btn.type='button';btn.textContent='复制这一段';
+   btn.onclick=()=>{
+     let input=btn.nextElementSibling;
+     if(!input||input.tagName!=='INPUT'){
+       input=document.createElement('input');input.readOnly=true;input.value=url;input.setAttribute('aria-label','分段链接');btn.after(input);
+     }
+     copyText(url,btn,input);
+   };
+   el('legList').append(a,btn);
+ }
+}
+el('os').onchange=updateDevice;
+el('copy').onclick=()=>copyText(el('nativeLink').value,el('copy'),el('nativeLink'));
+el('copyWeb').onclick=()=>copyText(el('link').value,el('copyWeb'),el('link'));
+function renderResults(ans){
+ const candidates=ans.options||[ans];
+ const km=c=>(c.route.distance/1000).toFixed(2);
+ el('result').hidden=false;
+ if(ans.local){
+   el('countsNote').hidden=false;
+   el('comparison').textContent=ans.count?
+     '没有找到零点位路线。已比较的方案中最少 '+ans.count+' 个点位。':
+     '有 '+candidates.filter(c=>!c.count).length+' 条候选路线未接近已收录点位。';
+   candidates.forEach((c,i)=>{
+     const btn=document.createElement('button'),left=document.createElement('span'),right=document.createElement('span');
+     btn.type='button';btn.classList.toggle('warn',c.count>0);
+     left.textContent=(i===0?'推荐 · ':'')+c.kind;
+     right.textContent=km(c)+' 公里 · '+c.count+' 个点位';
+     btn.append(left,right);btn.onclick=()=>choose(i);el('choices').append(btn);
+   });
+ }
+ function choose(i){
+   const c=candidates[i];
+   [...el('choices').children].forEach((btn,j)=>btn.setAttribute('aria-pressed',String(i===j)));
+   track=c.route.line;selectedPoints=c.points||[];chosenRoute=c.route;
+   el('whole').hidden=el('tripTitle').hidden=false;
+   el('tripTitle').textContent=(c.kind||'高德路线')+' · '+km(c)+' 公里 · '+(c.count||0)+' 个点位';
+   el('notice').classList.toggle('warn',!!c.count);
+   el('legendLine').textContent=c.count?'━ 附近有点位':'━ 已检查路线';
+   el('legendLine').style.color=c.count?'#a44705':'';
+   if(c.local){
+     const [d0,d1]=[0,1].map(k=>{
+       const p=pair(el(k?'end':'start').value),q=track[k?track.length-1:0];
+       return Math.round(Math.hypot((p[0]-q[0])*85300,(p[1]-q[1])*111100));
+     });
+     if(c.expanded?.some(Boolean)){
+       for(const k of [0,1])if(c.expanded[k]){
+         const road=(k?c.route.segments.at(-1):c.route.segments[0])?.name||'外围道路';
+         el('tripTitle').textContent+=' · '+(k?'终':'起')+'点改接'+road+'，距选点约 '+(k?d1:d0)+' 米';
+       }
+     }
+     el('notice').textContent='本地规划 · '+km(c)+' 公里 · '+c.count+' 个点位。'+
+       (ans.gateNote||'')+(c.minor>0?'含约 '+c.minor+' 米住宅区或服务道路。':'')+
+       (c.adjusted?'附近道路不通或距选点较远，已换接入道路。':'')+
+       '驾车起点距所选位置约 '+d0+' 米，终点约 '+d1+' 米。'+
+       (c.adjusted||Math.max(d0,d1)>15?'请核对实际出入口，未规划这两段接驳。':'')+
+       (c.nearRoads.length?'沿线邻近点位的道路有 '+c.nearRoads.join('、')+'。':'');
+     el('itinerary').textContent=c.names.length?'主要道路（略去无名路段） · '+c.names.join(' → '):'';
+   }else{
+     const duration=c.route.duration?'，约 '+Math.ceil(c.route.duration/60)+' 分钟':'';
+     el('notice').textContent='找到候选路线 · '+km(c)+' 公里'+duration+'。已检查 '+c.checked+' 条，绿色路线未经过已收录点位的 40 米范围。';
+   }
+   active=null;links(c.route);
+   if(!el('key').value.trim())useStreets=true;
+   fitTrack();
+   map.scrollIntoView({block:'center'});
+ }
+ choose(0);
+}
+el('route').onsubmit=async e=>{
+ e.preventDefault();clearRoute();paint();
+ const id=revision,key=el('key').value.trim();
+ const show=msg=>{if(id===revision)el('error').textContent=msg};
+ if(!check)return show('缺少有效点位，无法判断是否可绕行。');
+ const local=el('engine').value==='local';
+ if(!key&&!local){el('settings').open=true;return show('请先配置高德 Web 服务 Key。')}
+ let origin=el('start').value,destination=el('end').value;
+ if(!origin||!destination)return show('请从搜索结果或地图中选定起点和终点。');
+ el('settings').open=false;el('search').disabled=true;
+ const root=activeRequest=new AbortController();
+ async function request(params){
+   if(id!==revision)throw Object.assign(Error('已取消'),{cancelled:true});
+   const q=new URLSearchParams({key,origin,destination,show_fields:'polyline,cost',...params});
+   return driving(q,root,show);
+ }
+ try{
+   const original=[origin,destination];
+   if(key&&(pois.start?.id||pois.end?.id)){
+     show('核对高德提供的出入口…');
+     origin=await endpoint('start',key,root.signal);
+     if(id!==revision)return;
+     destination=await endpoint('end',key,root.signal);
+     if(id!==revision)return;
+   }
+   const fromGate=original[0]!==origin,toGate=original[1]!==destination;
+   const exact=[fromGate||!!pois.start?.access||el('startQuery').value==='地图选点',toGate||!!pois.end?.access||el('endQuery').value==='地图选点'];
+   const ans=local?await LocalDrive.search(window.JING_ROADS,pair(origin),pair(destination),check,root.signal,show,exact):await JingRouting.search(pair(origin),pair(destination),check,request,
+     (n,k)=>show('第 '+n+' 次算路 · 已检查 '+k+' 条候选路线…'));
+   if(id!==revision)return;
+   if(!ans.route)return show(ans.message);
+   show('');
+   ans.gateNote=(pois.start?.access?'从校门外（'+pois.start.access+'）出发。':'')+
+     (pois.end?.access?'驾车终点在校门外（'+pois.end.access+'），不含校内行程。':'')+
+     (fromGate?'起点按高德出口接路。':'')+(toGate?'终点按高德入口接路。':'');
+   renderResults(ans);
+ }catch(err){show('查询失败，无法判断是否可绕行。'+(err.name==='AbortError'?'高德请求超时。':err.message))}
+ finally{if(id===revision){activeRequest=null;el('search').disabled=false}}
+};
+let showPoints=true;
+el('togglePoints').onclick=()=>{
+ showPoints=!showPoints;
+ el('togglePoints').textContent=showPoints?'隐藏红点':'显示红点';
+ el('togglePoints').setAttribute('aria-pressed',String(showPoints));
+ draw();
+};
+function modeInfo(){
+ el('engineInfo').textContent=el('engine').value==='online'?'使用高德驾车服务生成候选路线，再在本页检查点位。':
+ window.JING_ROADS?'北京路网 · '+window.JING_ROADS.date+'。先比较点位数，相同时优先少走小区路和服务道路。仅处理部分禁转规则，不含实时路况或临时管制。':'本地路网加载失败，请刷新网页或切换高德在线。';
+}
+modeInfo();
+el('engine').onchange=()=>{clearRoute();modeInfo();paint()};
+let center=[116.4074,39.9042],zoom=10,active='start',ready=false,seq=0,drag=null;
+const map=el('map'),tile=el('tile'),hint=t=>el('hint').textContent=t;
+function project([x,y],z=zoom){
+ const n=256*2**z;
+ return [(x+180)/360*n,(1-Math.asinh(Math.tan(y*Math.PI/180))/Math.PI)*n/2];
+}
+function invert([x,y],z=zoom){
+ const n=256*2**z;
+ return [x/n*360-180,Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI];
+}
+function offset(dx,dy){
+ const [x,y]=project(center);
+ return invert([x+dx,y+dy]);
+}
+function fitTrack(){
+ if(!track.length)return;
+ const box=[...track,pair(el('start').value),pair(el('end').value)].map(p=>project(p,0));
+ const xs=box.map(p=>p[0]),ys=box.map(p=>p[1]);
+ const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys);
+ center=invert([(l+r)/2,(t+b)/2],0);
+ zoom=Math.max(4,Math.min(17,Math.floor(Math.log2(Math.min(680/(r-l),480/(b-t))))));
+ loadMap();
+}
+const layer=el('layer'),ctx=layer.getContext('2d');
+function draw(){
+ const [cx,cy]=project(center);
+ const pixel=p=>{const [x,y]=project(p);return [400+x-cx,300+y-cy]};
+ layer.style.transform='';
+ ctx.clearRect(0,0,800,600);
+ el('preview').hidden=ready||!check;
+ if(!check)return;
+ const r=40*256*2**zoom/(40075017*Math.cos(center[1]*Math.PI/180));
+ // Render every coordinate directly. A grid centroid can land far from any street.
+ if(showPoints){
+   const visible=[];
+   for(const point of snapshot.points){
+     const [x,y]=pixel(point);
+     if(x < -r-6||x>806+r||y < -r-6||y>606+r)continue;
+     visible.push([x,y]);
+   }
+   if(zoom>=15){
+     ctx.fillStyle='#d84e301b';ctx.strokeStyle='#ba41255c';ctx.lineWidth=1.2;
+     for(const [x,y] of visible){
+       ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill();ctx.stroke();
+     }
+   }
+   const radius=zoom<11?1.6:zoom<13?2.2:zoom<15?3.5:5.5;
+   ctx.fillStyle=zoom<11?'#c83a27b9':'#d4301c';
+   ctx.lineWidth=zoom>=15?2.2:1;ctx.strokeStyle='#ffffff';
+   for(const [x,y] of visible){
+     ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);ctx.fill();
+     if(zoom>=13)ctx.stroke();
+   }
+ }
+ if(track.length){
+   ctx.beginPath();ctx.lineJoin='round';ctx.lineCap='round';
+   track.forEach((p,i)=>i?ctx.lineTo(...pixel(p)):ctx.moveTo(...pixel(p)));
+   ctx.lineWidth=12;ctx.strokeStyle='#ffffff';ctx.stroke();
+   ctx.lineWidth=7;ctx.strokeStyle=selectedPoints.length?'#d56b0d':'#00836b';ctx.stroke();
+   // Mark the original search pins separately from the actual driving endpoints.
+   for(const [field,road] of [['start',track[0]],['end',track[track.length-1]]]){
+     const q=el(field).value;if(!q)continue;
+     const [px,py]=pixel(pair(q)),[rx,ry]=pixel(road);
+     if(Math.hypot(px-rx,py-ry)<10)continue;
+     ctx.save();ctx.lineWidth=2.5;ctx.strokeStyle='#43556b';ctx.setLineDash([7,5]);
+     ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(rx,ry);ctx.stroke();
+     ctx.setLineDash([]);ctx.fillStyle='white';ctx.beginPath();ctx.arc(px,py,6,0,2*Math.PI);ctx.fill();ctx.stroke();ctx.restore();
+   }
+   if(transfer){
+     const occupied=[pixel(track[0]),pixel(track.at(-1))];
+     ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 17px system-ui';
+     transfer.via.forEach((p,i)=>{
+       const [x,y]=pixel(p);if(x<0||x>800||y<0||y>600)return;
+       const offsets=[[0,0],[0,-40],[40,0],[0,40],[-40,0],[40,-40],[-40,40],[-40,-40],[40,40]];
+       const [dx,dy]=offsets.find(([dx,dy])=>x+dx>=21&&x+dx<=779&&y+dy>=21&&y+dy<=579&&
+         occupied.every(([u,v])=>Math.hypot(x+dx-u,y+dy-v)>=39))||[0,0];
+       occupied.push([x+dx,y+dy]);
+       if(dx||dy){
+         ctx.strokeStyle='#2255ac';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx,y+dy);ctx.stroke();
+         ctx.fillStyle='#2255ac';ctx.beginPath();ctx.arc(x,y,5,0,2*Math.PI);ctx.fill();
+       }
+       ctx.beginPath();ctx.arc(x+dx,y+dy,17,0,Math.PI*2);
+       ctx.fillStyle='#204fa3';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke();
+       ctx.fillStyle='#fff';ctx.fillText('P'+(i+1),x+dx,y+dy+.5);
+     });
+     ctx.restore();
+   }
+
+   if(showPoints)for(const point of selectedPoints){
+     const [x,y]=pixel(point);
+     ctx.beginPath();ctx.arc(x,y,7,0,2*Math.PI);ctx.lineWidth=3;ctx.strokeStyle='white';
+     ctx.fillStyle='#bb2517';ctx.fill();ctx.stroke();
+   }
+ }
+}
+function paint(){
+ draw();
+ const [cx,cy]=project(center);
+ for(const [field,btn,pin,title] of [['start','sPick','pStart','起点'],['end','ePick','pEnd','终点']]){
+ const val=el(field).value,p=el(pin);
+ el(btn).setAttribute('aria-pressed',String(active===field));
+ el(btn).classList.toggle('active',active===field);
+ p.hidden=true;
+ if(!val||!ready)continue;
+ const pinCoord=track.length&&active!==field?(field==='start'?track[0]:track.at(-1)):pair(val);
+ const [x,y]=project(pinCoord),u=x-cx+400,v=y-cy+300;
+ p.hidden=u<0||u>800||v<0||v>600;
+ p.style.left=u/8+'%';p.style.top=v/6+'%';
+ }
+ if(ready)hint(active?'点击地图设置'+(active==='start'?'起点':'终点')+' · 可拖动地图':track.length?(selectedPoints.length?'橙色路线附近有收录点位，放大可核对。':'绿色为已检查路线，可放大核对细节。'):'两点已选好，可开始查找绕行路线。');
+}
+const street=el('street');
+let useStreets=false;
+const namedCrossing=[116.357177,40.0898105];
+function baseStatus(){
+ el('baseSwitch').setAttribute('aria-pressed',String(useStreets));
+ el('baseSwitch').textContent=useStreets?'切回高德底图':'对照本地路网';
+ el('mapStatus').textContent=(useStreets?'本地道路示意':ready?'高德底图':'点位预览')+' · '+zoom+' 级';
+}
+function drawStreets(g){
+ const ctx=street.getContext('2d'),[cx,cy]=project(center);
+ const [w,n]=offset(-450,-350),[e,s]=offset(450,350);
+ const west=w*1e6,east=e*1e6,north=n*1e6,south=s*1e6;
+ const {x,y,to,from,speed}=g;
+ const paths=[new Path2D(),new Path2D(),new Path2D()];
+ ctx.fillStyle='#e9f0ef';ctx.fillRect(0,0,800,600);
+ ctx.lineCap='round';ctx.lineJoin='round';
+ function pixel(i){
+   const [px,py]=project([x[i]/1e6,y[i]/1e6]);
+   return [px-cx+400,py-cy+300];
+ }
+ for(let i=0;i<to.length;i++){
+   const a=from[i],b=to[i],v=speed[i]&255;
+   if((x[a]<west&&x[b]<west)||(x[a]>east&&x[b]>east)||
+      (y[a]<south&&y[b]<south)||(y[a]>north&&y[b]>north))continue;
+   const type=(speed[i]&256)||v>=45?2:v>=28?1:0;
+   if((zoom<10&&type<2)||(zoom<12&&!type))continue;
+   const path=paths[type];
+   path.moveTo(...pixel(a));path.lineTo(...pixel(b));
+ }
+ const scale=Math.min(1,2**(zoom-17));
+ for(let i=0;i<3;i++){
+   const width=Math.max(.9,[4,8,11][i]*scale);
+   ctx.lineWidth=width+1.6;ctx.strokeStyle=['#bdcdcf','#96aeb6','#829da7'][i];ctx.stroke(paths[i]);
+   ctx.lineWidth=width;ctx.strokeStyle=i===2?'#ffde96':'white';ctx.stroke(paths[i]);
+ }
+ if(zoom>=12&&chosenRoute?.segments){
+   const blocks=[track[0],track.at(-1),...(transfer?.via||[])].map(p=>{
+     const [x,y]=project(p);return [400+x-cx,300+y-cy,32,32]
+   });
+   // Keep road names out of the painted route, including long straight segments.
+   for(let i=1;i<track.length;i++){
+     const [a,b]=project(track[i-1]),[u,v]=project(track[i]);
+     const n=Math.max(1,Math.ceil(Math.hypot(u-a,v-b)/10));
+     for(let j=0;j<=n;j++){
+       const x=400+(a-cx)+(u-a)*j/n,y=300+(b-cy)+(v-b)*j/n;
+       if(x>=-8&&x<=808&&y>=-8&&y<=608)blocks.push([x,y,8,8]);
+     }
+   }
+   const sections=new Map();
+   chosenRoute.segments.forEach(({name,length},i)=>{
+     if(!name||length<.1)return;
+     const [u,v]=project(track[i]),[tx,ty]=project(track[i+1]);
+     const x=400+(u+tx)/2-cx,y=300+(v+ty)/2-cy;
+     if(x<15||x>785||y<15||y>585)return;
+     if(!sections.has(name))sections.set(name,{length:0,pts:[]});
+     const segment=sections.get(name);segment.length+=length;segment.pts.push([x,y,length]);
+   });
+   ctx.font='bold 19px "Microsoft YaHei",sans-serif';ctx.lineWidth=4;ctx.strokeStyle='#fff';
+   ctx.fillStyle='#264453';ctx.textAlign='center';ctx.textBaseline='middle';
+   for(const [name,part] of [...sections.entries()].sort((a,b)=>b[1].length-a[1].length).slice(0,6)){
+     const r=ctx.measureText(name).width/2+5;
+     findSpot:for(const [x,y] of part.pts.sort((a,b)=>b[2]-a[2]))for(const [px,py] of [[x,y-29],[x,y+29],[x+r+18,y],[x-r-18,y]]){
+       if(px<r||px>800-r||py<18||py>582||blocks.some(([bx,by,rx,ry])=>Math.abs(bx-px)<r+rx&&Math.abs(by-py)<14+ry))continue;
+       ctx.strokeText(name,px,py);ctx.fillText(name,px,py);blocks.push([px,py,r,14]);break findSpot;
+     }
+   }
+   ctx.textAlign='start';ctx.textBaseline='alphabetic';
+ }
+ const [px,py]=project(namedCrossing);
+ if(!track.length&&zoom>=16&&Math.abs(px-cx)<230&&Math.abs(py-cy)<160){
+   const tx=400+px-cx,ty=300+py-cy;
+   ctx.font='bold 18px "Microsoft YaHei", sans-serif';ctx.lineWidth=5;
+   ctx.strokeStyle='#f5f8f9';ctx.fillStyle='#264453';
+   for(const [label,l,t] of [['回南北路',tx-177,ty-24],['科星西路',tx+23,ty+108]]){
+     ctx.strokeText(label,l,t);ctx.fillText(label,l,t);
+   }
+ }
+}
+function compareExample(){
+ center=namedCrossing.slice();zoom=17;useStreets=true;showPoints=true;
+ el('togglePoints').textContent='隐藏红点';el('togglePoints').setAttribute('aria-pressed','true');
+ loadMap();map.scrollIntoView({block:'center'});
+}
+el('exampleCrossing').onclick=compareExample;
+el('baseSwitch').onclick=()=>{
+   if(useStreets&&!el('key').value.trim()){el('settings').open=true;hint('要切换到高德底图，请先填写 Key。当前保留本地道路。');return}
+   useStreets=!useStreets;loadMap()
+ };
+ el('whole').onclick=()=>{active=null;fitTrack()};
+ try{if(localStorage.getItem('jingAlignment')==='0')el('scaleFix').value='0'}catch{}
+ el('scaleFix').onchange=()=>{try{localStorage.setItem('jingAlignment',el('scaleFix').value)}catch{}if(!useStreets)loadMap()};
+function loadMap(){
+ const key=el('key').value.trim(),token=++seq;
+ ready=false;drag=null;tile.hidden=true;tile.style.transform='';
+ street.hidden=true;street.style.transform='';paint();baseStatus();
+ if(useStreets){
+   hint('正在读取本地道路…');
+   LocalDrive.open(window.JING_ROADS).then(g=>{
+     if(token!==seq)return;
+     drawStreets(g);street.hidden=false;ready=true;paint();baseStatus();
+   }).catch(err=>{if(token===seq)hint('路网显示失败：'+err.message)});
+   return;
+ }
+ if(!key){useStreets=true;loadMap();return}
+ hint('正在加载高德地图…');
+ center=center.map(v=>+v.toFixed(6));
+ const img=new Image();
+ img.onload=()=>{
+   if(token!==seq)return;
+   if(img.naturalWidth!==800||img.naturalHeight!==600){
+     useStreets=true;loadMap();return;
+   }
+   tile.src=img.src;tile.hidden=false;ready=true;paint();baseStatus();
+ };
+ img.onerror=()=>{if(token===seq){el('settings').open=true;useStreets=true;loadMap()}};
+ // The supplied AMap screenshot has twice the pixel span of the overlay.
+ const requestedZoom=zoom-Number(el('scaleFix').value);
+ img.src='https://restapi.amap.com/v3/staticmap?location='+center.join(',')+'&size=800*600&zoom='+requestedZoom+'&scale=1&key='+encodeURIComponent(key);
+}
+function select(field){
+ closePlaces();active=field;
+ if(el(field).value){center=pair(el(field).value);zoom=17;loadMap();map.scrollIntoView({block:'center'})}else paint();
+}
+el('sPick').onclick=()=>select('start');el('ePick').onclick=()=>select('end');
+el('key').oninput=()=>{closePlaces();placeCache.clear();if(useStreets)return;seq++;ready=false;tile.hidden=true;paint();baseStatus();hint('请点击加载地图。')};
+el('reload').onclick=()=>{if(!el('key').value.trim())return hint('请填写 Web 服务 Key');el('settings').open=false;useStreets=false;loadMap()};
+el('reset').onclick=()=>{center=[116.4074,39.9042];zoom=10;loadMap()};
+el('minus').onclick=()=>{zoom=Math.max(4,zoom-1);loadMap()};
+el('plus').onclick=()=>{zoom=Math.min(17,zoom+1);loadMap()};
+function changed(){
+ el('route').oninput({target:map});
+ active=!el('start').value?'start':!el('end').value?'end':null;paint();
+}
+el('swap').onclick=()=>{
+ [pois.start,pois.end]=[pois.end,pois.start];
+ closePlaces();
+ for(const [suffix,attr] of [['','value'],['Query','value'],['Detail','textContent']]){
+   const s=el('start'+suffix),t=el('end'+suffix);
+   [s[attr],t[attr]]=[t[attr],s[attr]];
+ }
+ changed();
+};
+map.onpointerdown=e=>{
+ if(!ready||!e.isPrimary||e.button!==0)return;
+ map.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,e.pointerId];
+};
+map.onpointermove=e=>{
+ if(!drag||drag[2]!==e.pointerId)return;
+ tile.style.transform='translate('+(e.clientX-drag[0])+'px,'+(e.clientY-drag[1])+'px)';
+ street.style.transform=layer.style.transform=tile.style.transform;
+ el('pStart').hidden=el('pEnd').hidden=true;
+};
+map.onpointercancel=()=>{drag=null;street.style.transform=tile.style.transform='';paint()};
+map.onpointerup=e=>{
+ if(!ready||!drag||drag[2]!==e.pointerId)return;
+ const dx=e.clientX-drag[0],dy=e.clientY-drag[1],r=map.getBoundingClientRect();
+ drag=null;street.style.transform=tile.style.transform='';
+ if(Math.hypot(dx,dy)>5){
+ center=offset(-dx*800/r.width,-dy*600/r.height);loadMap();return;
+ }
+ paint();
+ if(!active){hint('请点起点或终点旁的「地图选点」。');return}
+ const pos=offset((e.clientX-r.left)*800/r.width-400,(e.clientY-r.top)*600/r.height-300);
+ closePlaces();
+ const position=pos.map(v=>v.toFixed(6)).join(',');
+ pois[active]=null;el(active).value=position;
+ el(active+'Query').value='地图选点';
+ el(active+'Detail').textContent=position;
+ changed();
+};
+// Only a confirmed suggestion or a map tap can set the coordinates.
+const placeCache=new Map(),placeFields=['start','end'];
+let placeSeq=0,debounce,lookup;
+function closePlaces(){
+ ++placeSeq;
+ clearTimeout(debounce);lookup?.abort();
+ for(const field of placeFields){
+   const input=el(field+'Query'),list=el(field+'List');
+   input.setAttribute('aria-expanded','false');
+   input.removeAttribute('aria-activedescendant');
+   list.hidden=true;list.replaceChildren();
+   if(!el(field).value)el(field+'Detail').textContent='';
+ }
+}
+function normalizePlaces(tips){
+ const items=[],seen=new Set();
+ const text=v=>typeof v==='string'?v.trim():'';
+ for(const item of tips){
+   const name=text(item?.name),location=text(item?.location);
+   if(!name||!/^\d+(?:\.\d+)?,\s*\d+(?:\.\d+)?$/.test(location))continue;
+   const point=pair(location);
+   if(point[0]>180||point[1]>85||point.some(n=>!n))continue;
+   const coord=point.map(n=>n.toFixed(6)).join(',');
+   if(seen.has(name+coord))continue;
+   seen.add(name+coord);
+   const district=text(item.district)||text(item.cityname)+text(item.adname);
+   const address=text(item.address);
+   const detail=[district,address].filter(Boolean).join(' · ')||coord;
+   items.push({id:text(item.id),name,coord,detail});
+ }
+ return items.slice(0,10);
+}
+async function placeRequest(query,key,signal){
+ if(placeCache.has(query))return placeCache.get(query);
+ async function get(path,params){
+   const q=new URLSearchParams({key,keywords:query,...params});
+   const res=await fetch('https://restapi.amap.com/'+path+'?'+q,{signal,cache:'no-store'});
+   if(!res.ok)throw Error('HTTP '+res.status);
+   return res.json();
+ }
+ const data=await get('v3/assistant/inputtips',{city:'110000',citylimit:'false',datatype:'poi'});
+ let items;
+ if(data.status=='1'&&Array.isArray(data.tips))items=normalizePlaces(data.tips);
+ if((items?.length===0&&data.tips?.length)||String(data.infocode)==='10012'||data.info==='INSUFFICIENT_PRIVILEGES'){
+   // Some keyword suggestions have no coordinates. Only offer geolocated POIs.
+   const places=await get('v5/place/text',{region:'110000',city_limit:'false',page_size:'10'});
+   if(places.status=='1'&&Array.isArray(places.pois))items=normalizePlaces(places.pois);
+   else throw Error(places.info||'地点查询不可用');
+ }
+ if(!items)throw Error(data.info||'未返回可用的搜索结果');
+ if(!signal.aborted){
+   if(placeCache.size>=30)placeCache.delete(placeCache.keys().next().value);
+   placeCache.set(query,items);
+ }
+ return items;
+}
+// OSM relation 13644491, main campus way 47655362. Each anchor is the
+// roadway node outside a mapped gate, not a claim about campus vehicle access.
+const campusAccess=[
+ {label:'北侧 · 府学路',node:9169947084,road:[116.247426,40.221069]},
+ {label:'南侧 · 中石路',node:8962124446,road:[116.247547,40.216822]},
+ {label:'东侧 · 亢山路',node:8962098199,road:[116.250610,40.218228]},
+ {label:'东北侧 · 府学路',node:9169947065,road:[116.249383,40.221146]}
+];
+function localPlaces(query){
+ const clean=t=>t.normalize('NFKC').toLowerCase().replace(/[\s·()（）-]/g,'').replace(/地铁站/g,'站');
+ const q=clean(query).replace(/^北京市?/,'')||clean(query);
+ if(!q)return [];
+ const results=[];
+ for(const [name,kind,lon,lat] of (window.JING_PLACES||[])){
+   const n=clean(name);
+   const k=n.indexOf(q);
+   let score=k===0?(n===q?0:1):k>0?2:3;
+   if(k<0){
+     if(q.length<2)continue;
+     let i=0;
+     for(const ch of n)if(ch===q[i])i++;
+     if(i!==q.length)continue;
+   }
+   if(name==='中国石油大学（北京）'&&kind==='大学'){
+     for(const [index,gate] of campusAccess.entries()){
+       results.push({id:'',name:index?name+' · '+gate.label:name,access:gate.label,
+        coord:TripLinks.fmt(gate.road),detail:'本地 · 校门外 · '+gate.label,
+        score:score*100+n.length+index*.1});
+     }
+     continue;
+   }
+   const point=[lon,lat],coord=TripLinks.fmt(point);
+   results.push({id:'',name,coord,detail:'本地 · '+kind+' · '+coord,score:score*100+n.length+(kind==='地铁站'?-0.5:0)});
+ }
+ return results.sort((a,b)=>a.score-b.score).slice(0,10);
+}
+function setupPlace(field){
+ const input=el(field+'Query'),list=el(field+'List'),detail=el(field+'Detail'),coord=el(field);
+ let selected=-1,composing=false;
+ function choose(place){
+   closePlaces();
+   pois[field]=place;input.value=place.name;coord.value=place.coord;detail.textContent=place.detail;
+   input.blur();changed();
+   center=pair(place.coord);zoom=15;loadMap();
+ }
+ function render(items){
+   selected=-1;
+   if(!items.length){detail.textContent='未找到相关地点，请补充区名、街道或换个关键词。';return}
+   detail.textContent='';
+   for(const [i,item] of items.entries()){
+     const row=document.createElement('button'),addr=document.createElement('span');
+     row.type='button';row.setAttribute('role','option');row.setAttribute('aria-selected','false');
+     row.id=field+'Option'+i;row.tabIndex=-1;
+     row.textContent=item.name;addr.textContent=item.detail;row.append(addr);
+     row.onmousedown=e=>e.preventDefault();
+     row.onclick=()=>choose(item);list.append(row);
+   }
+   input.setAttribute('aria-expanded','true');list.hidden=false;
+ }
+ function search(delay){
+   closePlaces();selected=-1;
+   const key=el('key').value.trim(),query=input.value.trim(),token=placeSeq;
+   if(!query||composing)return;
+   if(!key){debounce=setTimeout(()=>{if(token===placeSeq)render(localPlaces(query))},Math.min(delay,140));return}
+   detail.textContent='正在搜索…';
+   debounce=setTimeout(async()=>{
+     const ctrl=lookup=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),9000);
+     try{
+       const items=await placeRequest(query,key,ctrl.signal);
+       if(token===placeSeq&&input.value.trim()===query)render(items.length?items:localPlaces(query));
+     }catch(err){
+       if(token===placeSeq){
+         const offline=localPlaces(query);render(offline);
+         detail.textContent=offline.length?'高德查询暂不可用，已显示本地结果。':'未能查询到地点，请检查 Key 或使用地图选点。';
+       }
+     }finally{clearTimeout(timeout)}
+   },delay);
+ }
+ input.oncompositionstart=()=>{composing=true;closePlaces()};
+ input.oncompositionend=()=>{composing=false;search(300)};
+ input.oninput=e=>{
+   pois[field]=null;coord.value='';active=field;clearRoute();paint();
+   if(composing||e.isComposing){closePlaces();return}
+   search(300);
+ };
+ input.onfocus=()=>{
+   closePlaces();
+   if(!coord.value){active=field;paint();if(input.value.trim())search(200)}
+   else input.select();
+ };
+ input.onkeydown=e=>{
+   if(composing||e.isComposing||e.keyCode===229)return;
+   if(e.key==='Escape'){e.preventDefault();closePlaces();return}
+   if(e.key==='Tab'){closePlaces();return}
+   if(e.key==='Enter'){
+     e.preventDefault();
+     if(!list.hidden&&selected>=0)list.children[selected].click();
+     else if(!coord.value)search(0);
+     return;
+   }
+   if((e.key!=='ArrowDown'&&e.key!=='ArrowUp')||list.hidden)return;
+   e.preventDefault();
+   const n=list.children.length;
+   selected=selected<0?(e.key==='ArrowDown'?0:n-1):(selected+(e.key==='ArrowDown'?1:-1)+n)%n;
+   [...list.children].forEach((row,i)=>row.setAttribute('aria-selected',String(i===selected)));
+   const option=list.children[selected];input.setAttribute('aria-activedescendant',option.id);
+   option.scrollIntoView({block:'nearest'});
+ };
+}
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.place'))closePlaces()});
+placeFields.forEach(setupPlace);
+function tripExample(){
+ pois.start=pois.end=null;
+ closePlaces();clearRoute();el('engine').value='local';modeInfo();
+ for(const [field,coord,name,desc] of [
+    ['start','116.356574,40.086844','龙锦苑二区','示例取龙锦二街公交站附近道路'],
+    ['end','116.313621,40.104338','朱辛庄地铁站','示例取地铁站附近道路']
+ ]){
+   el(field).value=coord;el(field+'Query').value=name;el(field+'Detail').textContent=desc;
+ }
+ active=null;useStreets=true;el('settings').open=false;
+ el('route').requestSubmit();map.scrollIntoView({block:'center'});
+}
+el('tripExample').onclick=tripExample;
+function showExample(){
+ if(location.hash==='#huinan-kexing')compareExample();
+ else if(location.hash==='#longjin-zhuxinzhuang')tripExample();
+ else loadMap();
+}
+showExample();
+window.addEventListener('hashchange',showExample);
+</script></html>
