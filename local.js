@@ -258,7 +258,8 @@ const LocalDrive=(()=>{
     return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
   };
   async function planWaypoints(g,path,check,signal,work,maxVia=15){
-    const {line,edges,start,finish}=path,L=line.length;
+    const {line,edges,start,finish}=path;
+    let L=line.length;
     if(L<=2)return {via:[],sufficient:true,unsafeCount:0,maxVia};
     const xy=([x,y])=>[(x-116.4)*85300,(y-39.9)*111100];
     const pts=line.map(xy),cache=new Map(),origCache=new Map();
@@ -348,7 +349,7 @@ const LocalDrive=(()=>{
       const stretches=[];
       let s=-1;
       for(let k=0;k<edges.length;k++){
-        const isMinor=rank(g,edges[k])<=2;
+        const isMinor=rank(g,edges[k])<=3;
         if(isMinor&&s<0)s=k;
         if((!isMinor||k===edges.length-1)&&s>=0){
           const e=isMinor?k+1:k;
@@ -359,16 +360,30 @@ const LocalDrive=(()=>{
       stretches.sort((a,b)=>b.len-a.len);
       for(const st of stretches){
         if(indices.length-2>=maxVia)break;
-        if(indices.some(idx=>idx>=st.s&&idx<=st.e))continue;
+        if(indices.some(idx=>idx>st.s&&idx<st.e))continue;
         let best=-1,chosen=-1;
-        for(let k=st.s;k<=st.e;k++){
-          if(k<=0||k>=L-1)continue;
+        for(let k=st.s+1;k<st.e;k++){
           if(metres(line[0],line[k])<40||metres(line[k],line[L-1])<40)continue;
           if(check([line[k],line[k]]).length)continue;
           const d=Math.min(metres(line[st.s],line[k]),metres(line[k],line[st.e]));
           if(d>best){best=d;chosen=k}
         }
-        if(chosen>0&&!indices.includes(chosen)){indices.push(chosen);indices.sort((a,b)=>a-b)}
+        if(chosen>0){
+          indices.push(chosen);indices.sort((a,b)=>a-b);
+        }else if(st.e-st.s===1){
+          const mid=[(line[st.s][0]+line[st.e][0])/2,(line[st.s][1]+line[st.e][1])/2];
+          if(metres(line[0],mid)>=40&&metres(mid,line[L-1])>=40&&!check([mid,mid]).length){
+            const ins=st.e;
+            line.splice(ins,0,mid);
+            pts.splice(ins,0,xy(mid));
+            edges.splice(ins,0,edges[st.s]);
+            L++;
+            cache.clear();origCache.clear();
+            for(let t=0;t<indices.length;t++)if(indices[t]>=ins)indices[t]++;
+            for(const o of stretches){if(o.s>=ins)o.s++;if(o.e>=ins)o.e++}
+            indices.push(ins);indices.sort((a,b)=>a-b);
+          }
+        }
       }
     }
     async function reinforce(){
