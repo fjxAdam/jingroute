@@ -22,10 +22,13 @@ const LocalDrive=(()=>{
       const stream=new Response(raw).body.pipeThrough(new DecompressionStream('gzip'));
       return new Response(stream).arrayBuffer();
     }
-    if(!globalThis.pako)await new Promise((ok,fail)=>{
-      const script=document.createElement('script');script.src='inflate.js';
-      script.onload=ok;script.onerror=()=>fail(Error('无法加载兼容组件，请检查网络。'));document.head.append(script);
-    });
+    if(!globalThis.pako){
+      if(typeof importScripts==='function')importScripts('inflate.js');
+      else await new Promise((ok,fail)=>{
+        const script=document.createElement('script');script.src='inflate.js';
+        script.onload=ok;script.onerror=()=>fail(Error('无法加载兼容组件，请检查网络。'));document.head.append(script);
+      });
+    }
     return globalThis.pako.ungzip(new Uint8Array(raw)).buffer;
   }
   async function unpack(snapshot){
@@ -79,25 +82,46 @@ const LocalDrive=(()=>{
       return head;
     }
   }
-  // Project the pin onto a road segment, retaining both directions only if mapped.
-  function nearest(g,p,radius=120){
-    const {m,x,y,to,from,speed}=g;
-    const lng=p[0]*1e6,lat=p[1]*1e6;
-    const west=lng-radius/.0853,east=lng+radius/.0853,south=lat-radius/.1111,north=lat+radius/.1111;
-    const candidates=[];
+  // Spatial grid index (~500m cells in microdegrees) makes nearest() O(1) instead of O(m).
+  const GX=6000,GY=4500,gKey=(cx,cy)=>(cx+32768)*65536+(cy+32768);
+  function ensureGrid(g){
+    if(g.gridHead)return;
+    const {m,x,y,from,to,speed}=g;
+    const head=new Map(),next=new Int32Array(m).fill(-1),long=[];
     for(let e=0;e<m;e++){
       if(speed[e]&256)continue;
       const a=from[e],b=to[e];
+      if(Math.abs(x[b]-x[a])>GX||Math.abs(y[b]-y[a])>GY){long.push(e);continue}
+      const k=gKey(Math.floor(((x[a]+x[b])*0.5)/GX),Math.floor(((y[a]+y[b])*0.5)/GY));
+      next[e]=head.has(k)?head.get(k):-1;
+      head.set(k,e);
+    }
+    g.gridHead=head;g.gridNext=next;g.gridLong=long;
+  }
+  // Project the pin onto a road segment, retaining both directions only if mapped.
+  function nearest(g,p,radius=120){
+    ensureGrid(g);
+    const {x,y,to,from,gridHead,gridNext,gridLong}=g;
+    const lng=p[0]*1e6,lat=p[1]*1e6;
+    const west=lng-radius/.0853,east=lng+radius/.0853,south=lat-radius/.1111,north=lat+radius/.1111;
+    const candidates=[];
+    const test=e=>{
+      const a=from[e],b=to[e];
       if((x[a]<west&&x[b]<west)||(x[a]>east&&x[b]>east)||
-         (y[a]<south&&y[b]<south)||(y[a]>north&&y[b]>north))continue;
+         (y[a]<south&&y[b]<south)||(y[a]>north&&y[b]>north))return;
       const dx=(x[b]-x[a])*.0853,dy=(y[b]-y[a])*.1111;
       const px=(lng-x[a])*.0853,py=(lat-y[a])*.1111;
       const t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1)));
       const d=Math.hypot(px-t*dx,py-t*dy);
-      if(d>radius)continue;
+      if(d>radius)return;
       const point=[(x[a]+t*(x[b]-x[a]))/1e6,(y[a]+t*(y[b]-y[a]))/1e6];
       candidates.push({e,t,d,point});
+    };
+    const x0=Math.floor(west/GX)-1,x1=Math.floor(east/GX)+1,y0=Math.floor(south/GY)-1,y1=Math.floor(north/GY)+1;
+    for(let cx=x0;cx<=x1;cx++)for(let cy=y0;cy<=y1;cy++){
+      for(let e=gridHead.get(gKey(cx,cy));e!==undefined&&e!==-1;e=gridNext[e])test(e);
     }
+    for(let i=0;i<gridLong.length;i++)test(gridLong[i]);
     return candidates.sort((a,b)=>a.d-b.d);
   }
   async function namesFor(g){

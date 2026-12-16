@@ -1,0 +1,68 @@
+name: Weekly Update Camera Points
+
+on:
+  schedule:
+    - cron: '0 22 * * 0' # Every Sunday 22:00 UTC (Monday 06:00 Beijing time)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Refresh points.js from jinjing365
+        run: |
+          python - <<'PY'
+          from datetime import date, datetime, timezone, timedelta
+          import json, re
+          from pathlib import Path
+          from urllib.request import urlopen
+
+          SOURCE = 'https://www.jinjing365.com/wap/'
+          OUT = Path('points.js')
+          html = urlopen(SOURCE, timeout=25).read().decode('utf-8-sig')
+          block = html.split('var LabelsData = [', 1)[1].split('];', 1)[0]
+          matches = re.findall(r"name:\s*'([^\n]*)',\s*position:\s*\[([\d.]+),\s*([\d.]+)\],\s*aa:'(\d+)',\s*time:'([^']+)'", block)
+          coords, dates, red = {}, [], 0
+          for name, x, y, icon, day in matches:
+              if icon != '2': continue
+              red += 1
+              if re.search('六环外|高峰|测试|已拆|停用', name): continue
+              a, b = float(x), float(y)
+              if not (115 < a < 118 and 39 < b < 42): continue
+              key = (a, b)
+              if key not in coords or day > coords[key][1]:
+                  coords[key] = (name.strip(), day)
+              dates.append(date.fromisoformat(day))
+          if len(coords) < 4000:
+              raise SystemExit('Unexpectedly low point count, aborting')
+          ordered = sorted(coords.items())
+          payload = dict(source=SOURCE, updated=datetime.now(timezone(timedelta(hours=8))).date().isoformat(),
+                         latest=max(dates).isoformat(), total=len(matches), red=red,
+                         points=[[k[0], k[1]] for k, _ in ordered],
+                         meta=[[v[0], v[1]] for _, v in ordered])
+          OUT.write_text('window.JING_POINTS=' + json.dumps(payload, separators=(',', ':')) + ';\n', encoding='utf-8')
+          idx = Path('index.html')
+          txt = idx.read_text(encoding='utf-8')
+          m = re.search(r'京行 / 北京 · v(\d+)', txt)
+          if m:
+              nxt = int(m.group(1)) + 1
+              txt = re.sub(r'京行 / 北京 · v\d+', f'京行 / 北京 · v{nxt}', txt)
+              txt = re.sub(r'(\.js|\.bin)\?v=\d+', rf'\1?v={nxt}', txt)
+              idx.write_text(txt, encoding='utf-8')
+          PY
+      - name: Commit & Push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet points.js; then
+            git add points.js index.html
+            git commit -m "chore: weekly camera points refresh"
+            git push
+          fi
