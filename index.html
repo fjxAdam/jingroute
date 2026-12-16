@@ -84,7 +84,7 @@ footer summary{font-weight:bold}
 #legList a{font-size:13px}#legList button{padding:6px 9px;font-size:13px;margin-bottom:8px;color:#244153;background:#e3e9ef}
 #browserPreview{font-size:14px;margin:10px 0}
 @media(max-width:520px){#qrWrap{display:block}#qr{max-width:100%}.send{padding:12px}}
-</style><main><section><header><small>京行 / 北京 · v2</small><h1>进京证点位绕行</h1><svg viewBox="0 0 180 120" fill="none" stroke="#397080" stroke-width="2"><path d="M5 0L150 120M90 0L180 75M0 75L80 0M65 120L180 15"/><path stroke="#70e6bf" stroke-width="5" d="M30 92L70 52H112L142 22"/><g fill="white" stroke="#0a9980" stroke-width="4"><circle cx="30" cy="92" r="8"/><circle cx="142" cy="22" r="8"/></g></svg></header>
+</style><main><section><header><small>京行 / 北京 · v3</small><h1>进京证点位绕行</h1><svg viewBox="0 0 180 120" fill="none" stroke="#397080" stroke-width="2"><path d="M5 0L150 120M90 0L180 75M0 75L80 0M65 120L180 15"/><path stroke="#70e6bf" stroke-width="5" d="M30 92L70 52H112L142 22"/><g fill="white" stroke="#0a9980" stroke-width="4"><circle cx="30" cy="92" r="8"/><circle cx="142" cy="22" r="8"/></g></svg></header>
 <form id="route">
 <div class="summary"><b id="db">正在读取本地点位</b><span id="date"></span></div>
 <details id="settings"><summary>高德服务设置 · Web 服务 Key（自动保存）</summary>
@@ -150,11 +150,11 @@ footer summary{font-weight:bold}
 <p id="update"></p><p>按平面距离约 40 米筛选，不区分方向、桥上桥下和主辅路。这个半径不代表抓拍范围，点位可能遗漏或已变化。网页链接最多保留一个途经点。</p></details>
 <p>绕开点位不改变进京证和限行要求。进入六环路（不含）以内道路仍需按规定办证。<a href="https://www.beijing.gov.cn/fuwu/bmfw/bmzt/jjz/" target="_blank" rel="noopener">查看进京证办理指南 ↗</a></p></footer></main>
 <script src="qr-lib.js"></script>
-<script src="handoff.js?v=2"></script>
-<script src="points.js?v=2"></script>
-<script src="routing.js?v=2"></script>
-<script src="local.js?v=2"></script>
-<script src="atlas.js?v=2"></script>
+<script src="handoff.js?v=3"></script>
+<script src="points.js?v=3"></script>
+<script src="routing.js?v=3"></script>
+<script src="local.js?v=3"></script>
+<script src="atlas.js?v=3"></script>
 <script>
 const el=id=>document.getElementById(id);
 const snapshot=window.JING_POINTS;
@@ -289,7 +289,7 @@ function runWorkerRoute(a,b,signal,show,exact){
  }
  return new Promise((resolve,reject)=>{
    try{
-     if(!routeWorker)routeWorker=new Worker('route-worker.js?v=2');
+     if(!routeWorker)routeWorker=new Worker('route-worker.js?v=3');
    }catch{
      return LocalDrive.search(window.JING_ROADS,a,b,check,signal,show,exact).then(resolve,reject);
    }
@@ -323,12 +323,12 @@ function ensurePlaces(){
  placesPromise=(async()=>{
    try{
      let cache,raw;
-     try{cache=await caches.open('jing-osm-v1');const hit=await cache.match('places.bin?v=2');if(hit)raw=await hit.arrayBuffer()}catch{}
+     try{cache=await caches.open('jing-osm-v1');const hit=await cache.match('places.bin?v=3');if(hit)raw=await hit.arrayBuffer()}catch{}
      if(!raw){
-       const res=await fetch('places.bin?v=2');
+       const res=await fetch('places.bin?v=3');
        if(!res.ok)throw Error('HTTP '+res.status);
        raw=await res.arrayBuffer();
-       if(cache)cache.put('places.bin?v=2',new Response(raw)).catch(()=>{});
+       if(cache)cache.put('places.bin?v=3',new Response(raw)).catch(()=>{});
      }
      let buf;
      if(typeof DecompressionStream==='function'){

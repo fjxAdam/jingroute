@@ -1,8 +1,8 @@
-name: Weekly Update Camera Points
+name: Monthly Update Camera Points
 
 on:
   schedule:
-    - cron: '0 22 * * 0' # Every Sunday 22:00 UTC (Monday 06:00 Beijing time)
+    - cron: '0 22 1 * *' # 1st of every month 22:00 UTC (06:00 Beijing time)
   workflow_dispatch:
 
 permissions:
@@ -63,6 +63,6 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           if ! git diff --quiet points.js; then
             git add points.js index.html
-            git commit -m "chore: weekly camera points refresh"
+            git commit -m "chore: monthly camera points refresh"
             git push
           fi
