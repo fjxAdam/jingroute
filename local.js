@@ -314,6 +314,15 @@ const LocalDrive=(()=>{
       cache.set(key,out);
       return out;
     }
+    const RING6=[[116.125,40.060],[116.185,40.138],[116.310,40.155],[116.435,40.153],[116.565,40.130],[116.675,40.045],[116.712,39.920],[116.675,39.800],[116.565,39.720],[116.410,39.695],[116.250,39.715],[116.140,39.775],[116.095,39.895],[116.105,39.990]];
+    const inSixthRing=([px,py])=>{
+      let inside=false;
+      for(let a=0,b=RING6.length-1;a<RING6.length;b=a++){
+        const [xi,yi]=RING6[a],[xj,yj]=RING6[b];
+        if(((yi>py)!==(yj>py))&&(px<(xj-xi)*(py-yi)/(yj-yi)+xi))inside=!inside;
+      }
+      return inside;
+    };
     const isTwoWay=e=>{
       const u=g.from[e],v=g.to[e];
       for(let j=g.off[v];j<g.off[v+1];j++)if(g.to[j]===u)return true;
@@ -326,36 +335,76 @@ const LocalDrive=(()=>{
       if(g.labels&&g.labels(edges[k-1])!==g.labels(edges[k]))return true;
       return false;
     };
-    const clearDist=k=>{
+    const clearDist=(k,isVertex=true)=>{
       let back=0,fwd=0;
-      for(let t=k-1;t>=0;t--){back+=metres(line[t],line[t+1]);if(isJunction(t)||back>=150)break}
-      for(let t=k;t<L-1;t++){fwd+=metres(line[t],line[t+1]);if(isJunction(t+1)||fwd>=150)break}
+      if(isVertex){
+        if(isJunction(k))return 0;
+        for(let t=k-1;t>=0;t--){back+=metres(line[t],line[t+1]);if(isJunction(t)||back>=200)break}
+        for(let t=k;t<L-1;t++){fwd+=metres(line[t],line[t+1]);if(isJunction(t+1)||fwd>=200)break}
+      }else{
+        const half=metres(line[k],line[k+1])*0.5;
+        back=half;fwd=half;
+        if(!isJunction(k))for(let t=k-1;t>=0&&back<200;t--){back+=metres(line[t],line[t+1]);if(isJunction(t))break}
+        if(!isJunction(k+1))for(let t=k+1;t<L-1&&fwd<200;t++){fwd+=metres(line[t],line[t+1]);if(isJunction(t+1))break}
+      }
       return Math.min(back,fwd);
     };
-    function pickSplit(i,j,adaptPts,minGap=50,onlySixth=false){
-      let best=-1e9,chosen=-1;
-      for(let pass=0;pass<(minGap<=50?2:1)&&chosen<0;pass++){
-        for(let k=i+1;k<j;k++){
-          if(onlySixth&&!inSixthRing(line[k]))continue;
-          if(pass===0&&(metres(line[i],line[k])<minGap||metres(line[k],line[j])<minGap))continue;
-          if(pass===0&&check([line[k],line[k]]).length)continue;
+    const indices=[0,L-1];
+    function insertMid(k,pt){
+      const ins=k+1;
+      line.splice(ins,0,pt);
+      pts.splice(ins,0,xy(pt));
+      edges.splice(ins,0,edges[k]);
+      L++;
+      cache.clear();origCache.clear();
+      for(let t=0;t<indices.length;t++)if(indices[t]>=ins)indices[t]++;
+      return ins;
+    }
+    function pickCandidate(i,j,adaptPts,minGap=50,onlySixth=false){
+      const cands=[];
+      for(let k=i;k<j;k++){
+        if(k>i)cands.push({isVertex:true,k,pt:line[k],xyPt:pts[k],e:edges[k-1]});
+        if(metres(line[k],line[k+1])>=90){
+          const mid=[(line[k][0]+line[k+1][0])/2,(line[k][1]+line[k+1][1])/2];
+          cands.push({isVertex:false,k,pt:mid,xyPt:xy(mid),e:edges[k]});
+        }
+      }
+      const maxPass=(minGap<=80&&!onlySixth)?2:1;
+      let best=-1e9,chosen=null;
+      for(let pass=0;pass<maxPass&&!chosen;pass++){
+        for(const c of cands){
+          if(onlySixth&&!inSixthRing(c.pt))continue;
+          const distStart=metres(line[0],c.pt),distEnd=metres(c.pt,line[L-1]);
+          const cd=clearDist(c.k,c.isVertex);
+          const edgeName=g.labels?g.labels(c.e):'x';
+          if(pass===0){
+            if(metres(line[i],c.pt)<minGap||metres(c.pt,line[j])<minGap)continue;
+            const endPad=onlySixth?450:180;
+            if(distStart<endPad||distEnd<endPad)continue;
+            if(cd<75||(c.isVertex&&isJunction(c.k)))continue;
+            if(g.labels&&!edgeName)continue;
+            if(check([c.pt,c.pt]).length)continue;
+          }else{
+            if(distStart<60||distEnd<60)continue;
+            if(cd<25)continue;
+            if(check([c.pt,c.pt]).length)continue;
+          }
           let d=Infinity;
           if(adaptPts&&adaptPts.length>=2){
             for(let m=1;m<adaptPts.length;m++){
-              const sd=segDist(pts[k],adaptPts[m-1],adaptPts[m]);
+              const sd=segDist(c.xyPt,adaptPts[m-1],adaptPts[m]);
               if(sd<d)d=sd;
             }
           }else{
-            d=segDist(pts[k],pts[i],pts[j]);
+            d=segDist(c.xyPt,pts[i],pts[j]);
           }
-          const e=edges[k-1],cd=clearDist(k);
-          const score=d+(isTwoWay(e)?120:0)+Math.min(120,cd)-(cd<35?200:0);
-          if(score>best){best=score;chosen=k}
+          const devScore=Math.min(300,d)*0.5;
+          const score=devScore+(isTwoWay(c.e)?140:0)+Math.min(150,cd)+(!c.isVertex?35:0)-(cd<60?400:0)-(g.labels&&!edgeName?300:0)-(c.isVertex&&isJunction(c.k)?500:0);
+          if(score>best){best=score;chosen=c}
         }
       }
       return chosen;
     }
-    const indices=[0,L-1];
     async function fill(){
       while(indices.length-2<maxVia){
         let worst=null;
@@ -369,9 +418,10 @@ const LocalDrive=(()=>{
           }
         }
         if(!worst)break;
-        const k=pickSplit(worst.i,worst.j,worst.adaptPts);
-        if(k<0)break;
-        indices.push(k);indices.sort((a,b)=>a-b);
+        const cand=pickCandidate(worst.i,worst.j,worst.adaptPts,50,false);
+        if(!cand)break;
+        const idx=cand.isVertex?cand.k:insertMid(cand.k,cand.pt);
+        if(!indices.includes(idx)){indices.push(idx);indices.sort((a,b)=>a-b)}else break;
       }
     }
     async function prune(){
@@ -388,7 +438,6 @@ const LocalDrive=(()=>{
         }
       }
     }
-    const inSixthRing=p=>p[0]>=116.09&&p[0]<=116.73&&p[1]>=39.68&&p[1]<=40.18;
     async function anchorMinor(){
       const stretches=[];
       let s=-1;
@@ -406,26 +455,20 @@ const LocalDrive=(()=>{
         if(indices.length-2>=maxVia)break;
         if(!inSixthRing(line[st.s])&&!inSixthRing(line[st.e]))continue;
         if(indices.some(idx=>idx>st.s&&idx<st.e))continue;
-        let best=-1,chosen=-1;
+        let best=-1e9,chosen=-1;
         for(let k=st.s+1;k<st.e;k++){
-          if(metres(line[0],line[k])<40||metres(line[k],line[L-1])<40)continue;
+          if(metres(line[0],line[k])<120||metres(line[k],line[L-1])<120)continue;
           if(check([line[k],line[k]]).length)continue;
-          const cd=clearDist(k);
-          const d=Math.min(metres(line[st.s],line[k]),metres(line[k],line[st.e]))+(isTwoWay(edges[k-1])?40:0)+Math.min(60,cd)-(cd<25?100:0);
+          const cd=clearDist(k,true);
+          const d=Math.min(metres(line[st.s],line[k]),metres(line[k],line[st.e]))+(isTwoWay(edges[k-1])?40:0)+Math.min(60,cd)-(cd<25?150:0);
           if(d>best){best=d;chosen=k}
         }
         if(chosen>0){
           indices.push(chosen);indices.sort((a,b)=>a-b);
         }else if(st.e-st.s===1){
           const mid=[(line[st.s][0]+line[st.e][0])/2,(line[st.s][1]+line[st.e][1])/2];
-          if(metres(line[0],mid)>=40&&metres(mid,line[L-1])>=40&&!check([mid,mid]).length){
-            const ins=st.e;
-            line.splice(ins,0,mid);
-            pts.splice(ins,0,xy(mid));
-            edges.splice(ins,0,edges[st.s]);
-            L++;
-            cache.clear();origCache.clear();
-            for(let t=0;t<indices.length;t++)if(indices[t]>=ins)indices[t]++;
+          if(metres(line[0],mid)>=120&&metres(mid,line[L-1])>=120&&!check([mid,mid]).length){
+            const ins=insertMid(st.s,mid);
             for(const o of stretches){if(o.s>=ins)o.s++;if(o.e>=ins)o.e++}
             indices.push(ins);indices.sort((a,b)=>a-b);
           }
@@ -440,20 +483,21 @@ const LocalDrive=(()=>{
           if(j-i<=1)continue;
           if(!inSixthRing(line[i])&&!inSixthRing(line[j]))continue;
           const segLen=metres(line[i],line[j]);
-          if(segLen<400)continue;
+          if(segLen<900)continue;
           const info=await adaptiveCheck(i,j);
           let bend=0;
           for(let k=i+1;k<j;k++){const d=segDist(pts[k],pts[i],pts[j]);if(d>bend)bend=d}
           const roads=new Set();
           if(g.labels)for(let k=i;k<j;k++){const nm=g.labels(edges[k]);if(nm)roads.add(nm)}
           const turns=Math.max(0,roads.size-1);
-          if(!(info.div>150||bend>400||(segLen>2000&&turns>=2)))continue;
-          const rank=info.div*2+bend+(turns>=2?segLen*0.15:0);
-          const k=pickSplit(i,j,info.div>150?info.adaptPts:null,150,true);
-          if(k>=0&&(!worst||rank>worst.rank))worst={rank,k};
+          if(!(info.div>240||(bend>650&&segLen>1800)||(segLen>3000&&turns>=3)))continue;
+          const rank=info.div*2+bend+(turns>=3?segLen*0.15:0);
+          const cand=pickCandidate(i,j,info.div>240?info.adaptPts:null,350,true);
+          if(cand&&(!worst||rank>worst.rank))worst={rank,cand};
         }
         if(!worst)break;
-        indices.push(worst.k);indices.sort((a,b)=>a-b);
+        const idx=worst.cand.isVertex?worst.cand.k:insertMid(worst.cand.k,worst.cand.pt);
+        if(!indices.includes(idx)){indices.push(idx);indices.sort((a,b)=>a-b)}else break;
       }
     }
     await fill();
@@ -465,7 +509,20 @@ const LocalDrive=(()=>{
     for(let t=0;t<indices.length-1;t++){
       if(!(await adaptiveCheck(indices[t],indices[t+1])).safe)unsafeCount++;
     }
-    return {via:indices.slice(1,-1).map(idx=>line[idx]),sufficient:unsafeCount===0,unsafeCount,maxVia};
+    const via=indices.slice(1,-1).map(idx=>{
+      const pt=line[idx],e=edges[idx-1];
+      if(!isTwoWay(e)&&rank(g,e)>=4){
+        const prev=line[idx-1],next=line[Math.min(L-1,idx+1)];
+        const dx=(next[0]-prev[0])*85300,dy=(next[1]-prev[1])*111100,len=Math.hypot(dx,dy);
+        if(len>1){
+          const ux=dx/len,uy=dy/len;
+          const nudged=[pt[0]+(3.5*uy)/85300,pt[1]+(-3.5*ux)/111100];
+          if(!check([nudged,nudged]).length)return nudged;
+        }
+      }
+      return pt;
+    });
+    return {via,sufficient:unsafeCount===0,unsafeCount,maxVia};
   }
   async function search(snapshot,a,b,check,signal,show,exact=[false,false]){
     if(metres(a,b)<2)return {message:'两点过近，请重新选点。'};
