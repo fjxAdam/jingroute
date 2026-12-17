@@ -58,6 +58,23 @@ const JingRouting=(()=>{
   function square([x,y],size){
     return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([dx,dy])=>fmt(ll([x+dx*size,y+dy*size]))).join(';');
   }
+  function nudgeAlong(pts,i){
+    const last=pts.length-1;
+    let acc=0,k=i;
+    while(k<last&&acc<70){
+      const d=dist(pts[k],pts[k+1]);
+      if(acc+d>=70){
+        const frac=(70-acc)/(d||1);
+        const mx=pts[k][0]+(pts[k+1][0]-pts[k][0])*frac,my=pts[k][1]+(pts[k+1][1]-pts[k][1])*frac;
+        const ux=(pts[k+1][0]-pts[k][0])/(d||1),uy=(pts[k+1][1]-pts[k][1])/(d||1);
+        return ll([mx+4.5*uy,my-4.5*ux]);
+      }
+      acc+=d;k++;
+    }
+    const prev=pts[Math.max(0,i-1)],next=pts[Math.min(last,i+1)];
+    const d=dist(prev,next)||1,ux=(next[0]-prev[0])/d,uy=(next[1]-prev[1])/d;
+    return ll([pts[i][0]+4.5*uy,pts[i][1]-4.5*ux]);
+  }
   function bends(line,limit){
     const pts=line.map(xy),last=pts.length-1;
     const selected=[0,last],order=[];
@@ -67,13 +84,15 @@ const JingRouting=(()=>{
         const a=selected[i-1],b=selected[i];
         for(let j=a+1;j<b;j++){
           const d=segment(pts[j],pts[a],pts[b]);
-          if(d>best&&dist(pts[j],pts[a])>60&&dist(pts[j],pts[b])>60){chosen=j;best=d}
+          if(d>best&&dist(pts[j],pts[a])>120&&dist(pts[j],pts[b])>120){chosen=j;best=d}
         }
       }
       if(chosen<0)break;
       order.push(chosen);selected.push(chosen);selected.sort((a,b)=>a-b);
     }
-    return {main:order.length?line[order[0]]:null,via:selected.slice(1,-1).map(i=>line[i])};
+    const via=selected.slice(1,-1).map(i=>nudgeAlong(pts,i));
+    const mainIdx=order.length?selected.slice(1,-1).indexOf(order[0]):-1;
+    return {main:mainIdx>=0?via[mainIdx]:null,via};
   }
   async function search(a,b,check,request,progress){
     const start=xy(a),end=xy(b),length=dist(start,end);
@@ -81,13 +100,22 @@ const JingRouting=(()=>{
     for(const [p,label] of [[a,'起点'],[b,'终点']]){
       if(check([p,p]).length)return {message:label+'距已收录点位不超过 '+radius+' 米，按当前条件无法全程绕开。'};
     }
-    const queue=[{strategy:32}],seen=new Set(),blocked=new Set();
+    const queue=[{strategy:32}],seen=new Set(),blocked=new Set(),candidates=[];
     let count=0,checked=0,issue='',restricted=0;
     function enqueue(params){
       const code=JSON.stringify(params);
       if(!seen.has(code)){seen.add(code);queue.push(params)}
     }
-    while(queue.length&&count<7){
+    function addCandidate(route,hits){
+      const mid=xy(route.line[Math.floor(route.line.length/2)]);
+      const dup=candidates.find(o=>o.count===hits.length&&Math.abs(o.route.distance-route.distance)<60&&
+        dist(xy(o.route.line[Math.floor(o.route.line.length/2)]),mid)<80);
+      if(dup)return false;
+      candidates.push({route,count:hits.length,points:hits.map(ll),local:false,checked});
+      return true;
+    }
+    while(queue.length&&count<8){
+      if(candidates.filter(c=>c.count===0).length>=3)break;
       const params=queue.shift();
       progress(++count,checked);
       let paths;
@@ -105,13 +133,16 @@ const JingRouting=(()=>{
           const hits=check(route.line);
           checked++;
           if(route.restricted){restricted++;continue}
+          addCandidate(route,hits);
           if(!hits.length)clear.push(route);
           else conflicts.push(hits);
         }catch(e){issue=e.message}
       }
-      if(clear.length){
-        const route=clear.sort((x,y)=>x.distance-y.distance)[0];
-        return {route,checked,count,blocked:blocked.size};
+      const zeroList=candidates.filter(c=>c.count===0);
+      if(zeroList.length>=3)break;
+      if(clear.length&&zeroList.length<3){
+        const r0=clear[0],midPt=xy(r0.line[Math.floor(r0.line.length/2)]);
+        enqueue({strategy:32,avoidpolygons:square(midPt,85)});
       }
       conflicts.sort((x,y)=>x.length-y.length);
       for(const hits of conflicts)for(const p of hits)blocked.add(p);
@@ -129,7 +160,15 @@ const JingRouting=(()=>{
           if(!check([via,via]).length)enqueue({strategy:32,waypoints:fmt(via),avoidpolygons:square(focus,43)});
         }
       }
-      if(count===1){enqueue({strategy:35});enqueue({strategy:37})}
+      if(count===1){enqueue({strategy:38});enqueue({strategy:37});enqueue({strategy:35})}
+    }
+    candidates.sort((x,y)=>x.count-y.count||x.route.distance-y.route.distance);
+    if(candidates.length&&candidates[0].count===0){
+      const options=candidates.slice(0,3).map((c,i)=>({
+        ...c,checked,
+        kind:c.count>0?'常规路线':(i===0?'最短绕行':i===1?'备选路线二':'备选路线三')
+      }));
+      return {route:options[0].route,count:options[0].count,points:options[0].points,options,checked,requestCount:count,blocked:blocked.size};
     }
     if(issue)throw Error('部分方案未能核验，'+issue);
     return {message:'未找到可行绕行方案。已请求 '+count+' 次，检查 '+checked+' 条候选路线'+

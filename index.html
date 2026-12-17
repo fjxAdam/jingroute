@@ -85,7 +85,7 @@ footer summary{font-weight:bold}
 #legList a{font-size:13px}#legList button{padding:6px 9px;font-size:13px;margin-bottom:8px;color:#244153;background:#e3e9ef}
 #browserPreview{font-size:14px;margin:10px 0}
 @media(max-width:520px){#qrWrap{display:block}#qr{max-width:100%}.send{padding:12px}}
-</style><main><section><header><small>京行 / 北京 · v4</small><h1>进京证点位绕行</h1><svg viewBox="0 0 180 120" fill="none" stroke="#397080" stroke-width="2"><path d="M5 0L150 120M90 0L180 75M0 75L80 0M65 120L180 15"/><path stroke="#70e6bf" stroke-width="5" d="M30 92L70 52H112L142 22"/><g fill="white" stroke="#0a9980" stroke-width="4"><circle cx="30" cy="92" r="8"/><circle cx="142" cy="22" r="8"/></g></svg></header>
+</style><main><section><header><small>京行 / 北京 · v5</small><h1>进京证点位绕行</h1><svg viewBox="0 0 180 120" fill="none" stroke="#397080" stroke-width="2"><path d="M5 0L150 120M90 0L180 75M0 75L80 0M65 120L180 15"/><path stroke="#70e6bf" stroke-width="5" d="M30 92L70 52H112L142 22"/><g fill="white" stroke="#0a9980" stroke-width="4"><circle cx="30" cy="92" r="8"/><circle cx="142" cy="22" r="8"/></g></svg></header>
 <form id="route">
 <div class="summary"><b id="db">正在读取本地点位</b><span id="date"></span></div>
 <details id="settings"><summary>高德服务设置 · Web 服务 Key（自动保存）</summary>
@@ -151,11 +151,11 @@ footer summary{font-weight:bold}
 <p id="update"></p><p>按平面距离约 40 米筛选，不区分方向、桥上桥下和主辅路。这个半径不代表抓拍范围，点位可能遗漏或已变化。网页链接最多保留一个途经点。</p></details>
 <p>绕开点位不改变进京证和限行要求。进入六环路（不含）以内道路仍需按规定办证。<a href="https://www.beijing.gov.cn/fuwu/bmfw/bmzt/jjz/" target="_blank" rel="noopener">查看进京证办理指南 ↗</a></p></footer></main>
 <script src="qr-lib.js"></script>
-<script src="handoff.js?v=4"></script>
-<script src="points.js?v=4"></script>
-<script src="routing.js?v=4"></script>
-<script src="local.js?v=4"></script>
-<script src="atlas.js?v=4"></script>
+<script src="handoff.js?v=5"></script>
+<script src="points.js?v=5"></script>
+<script src="routing.js?v=5"></script>
+<script src="local.js?v=5"></script>
+<script src="atlas.js?v=5"></script>
 <script>
 const el=id=>document.getElementById(id);
 const snapshot=window.JING_POINTS;
@@ -290,7 +290,7 @@ function runWorkerRoute(a,b,signal,show,exact){
  }
  return new Promise((resolve,reject)=>{
    try{
-     if(!routeWorker)routeWorker=new Worker('route-worker.js?v=4');
+     if(!routeWorker)routeWorker=new Worker('route-worker.js?v=5');
    }catch{
      return LocalDrive.search(window.JING_ROADS,a,b,check,signal,show,exact).then(resolve,reject);
    }
@@ -324,12 +324,12 @@ function ensurePlaces(){
  placesPromise=(async()=>{
    try{
      let cache,raw;
-     try{cache=await caches.open('jing-osm-v1');const hit=await cache.match('places.bin?v=4');if(hit)raw=await hit.arrayBuffer()}catch{}
+     try{cache=await caches.open('jing-osm-v1');const hit=await cache.match('places.bin?v=5');if(hit)raw=await hit.arrayBuffer()}catch{}
      if(!raw){
-       const res=await fetch('places.bin?v=4');
+       const res=await fetch('places.bin?v=5');
        if(!res.ok)throw Error('HTTP '+res.status);
        raw=await res.arrayBuffer();
-       if(cache)cache.put('places.bin?v=4',new Response(raw)).catch(()=>{});
+       if(cache)cache.put('places.bin?v=5',new Response(raw)).catch(()=>{});
      }
      let buf;
      if(typeof DecompressionStream==='function'){
@@ -454,16 +454,18 @@ function renderResults(ans){
  const candidates=ans.options||[ans];
  const km=c=>(c.route.distance/1000).toFixed(2);
  el('result').hidden=false;
- if(ans.local){
-   el('countsNote').hidden=false;
-   el('comparison').textContent=ans.count?
-     '没有找到零点位路线。已比较的方案中最少 '+ans.count+' 个点位。':
-     '有 '+candidates.filter(c=>!c.count).length+' 条候选路线未接近已收录点位。';
+ el('choices').replaceChildren();
+ if(ans.local||candidates.length>1){
+   el('countsNote').hidden=!ans.local;
+   const zeroN=candidates.filter(c=>!c.count).length;
+   el('comparison').textContent=zeroN?
+     '有 '+zeroN+' 条候选路线未接近已收录点位（按点位数和路程排序）。':
+     '没有找到零点位路线。已比较的方案中最少 '+ans.count+' 个点位。';
    candidates.forEach((c,i)=>{
      const btn=document.createElement('button'),left=document.createElement('span'),right=document.createElement('span');
      btn.type='button';btn.classList.toggle('warn',c.count>0);
-     left.textContent=(i===0?'推荐 · ':'')+c.kind;
-     right.textContent=km(c)+' 公里 · '+c.count+' 个点位';
+     left.textContent=(i===0?'推荐 · ':'')+(c.kind||'方案 '+(i+1));
+     right.textContent=km(c)+' 公里 · '+(c.count||0)+' 个点位';
      btn.append(left,right);btn.onclick=()=>choose(i);el('choices').append(btn);
    });
  }
@@ -496,7 +498,8 @@ function renderResults(ans){
      el('itinerary').textContent=c.names.length?'主要道路（略去无名路段） · '+c.names.join(' → '):'';
    }else{
      const duration=c.route.duration?'，约 '+Math.ceil(c.route.duration/60)+' 分钟':'';
-     el('notice').textContent='找到候选路线 · '+km(c)+' 公里'+duration+'。已检查 '+c.checked+' 条，绿色路线未经过已收录点位的 40 米范围。';
+     el('notice').textContent='高德在线 · '+km(c)+' 公里'+duration+'。已检查 '+(c.checked||ans.checked||0)+' 条，'+(c.count?'此备选路线附近有 '+c.count+' 个已收录点位。':'绿色路线未经过已收录点位的 40 米范围。');
+     el('itinerary').textContent='';
    }
    active=null;links(c.route);
    fitTrack();

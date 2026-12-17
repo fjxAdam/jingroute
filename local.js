@@ -182,11 +182,11 @@ const LocalDrive=(()=>{
   function solveWorkspace(g){
     return {cost:new Float64Array(g.m),parent:new Int32Array(g.m),cached:new Int16Array(g.m).fill(-1)};
   }
-  async function solve(g,a,b,starts,ends,check,signal,show,work,weighted,preferMain=true){
+  async function solve(g,a,b,starts,ends,check,signal,show,work,weighted,preferMain=true,penalized=null){
     const {x,y,off,from,to,speed,ban}=g;
     const coord=i=>[x[i]/1e6,y[i]/1e6];
     const time=(e,p,q)=>{
-      const factor=preferMain?([1,6,3.5,1.9,1.2,1.05,1,1][rank(g,e)]||1):1;
+      const factor=(preferMain?([1,6,3.5,1.9,1.2,1.05,1,1][rank(g,e)]||1):1)*(penalized?.has(e)?1.65:1);
       return metres(p,q)*3.6*factor/(speed[e]&255);
     };
     const {cost,parent,cached}=work;
@@ -364,9 +364,16 @@ const LocalDrive=(()=>{
       const cands=[];
       for(let k=i;k<j;k++){
         if(k>i)cands.push({isVertex:true,k,pt:line[k],xyPt:pts[k],e:edges[k-1]});
-        if(metres(line[k],line[k+1])>=90){
+        const elen=metres(line[k],line[k+1]);
+        if(elen>=30){
           const mid=[(line[k][0]+line[k+1][0])/2,(line[k][1]+line[k+1][1])/2];
           cands.push({isVertex:false,k,pt:mid,xyPt:xy(mid),e:edges[k]});
+        }
+        if(elen>=180){
+          for(const frac of [0.35,0.65]){
+            const pt=[line[k][0]+(line[k+1][0]-line[k][0])*frac,line[k][1]+(line[k+1][1]-line[k][1])*frac];
+            cands.push({isVertex:false,k,pt,xyPt:xy(pt),e:edges[k]});
+          }
         }
       }
       const maxPass=(minGap<=80&&!onlySixth)?2:1;
@@ -374,6 +381,7 @@ const LocalDrive=(()=>{
       for(let pass=0;pass<maxPass&&!chosen;pass++){
         for(const c of cands){
           if(onlySixth&&!inSixthRing(c.pt))continue;
+          if(c.isVertex&&isJunction(c.k))continue;
           const distStart=metres(line[0],c.pt),distEnd=metres(c.pt,line[L-1]);
           const cd=clearDist(c.k,c.isVertex);
           const edgeName=g.labels?g.labels(c.e):'x';
@@ -381,7 +389,7 @@ const LocalDrive=(()=>{
             if(metres(line[i],c.pt)<minGap||metres(c.pt,line[j])<minGap)continue;
             const endPad=onlySixth?450:180;
             if(distStart<endPad||distEnd<endPad)continue;
-            if(cd<75||(c.isVertex&&isJunction(c.k)))continue;
+            if(cd<75)continue;
             if(g.labels&&!edgeName)continue;
             if(check([c.pt,c.pt]).length)continue;
           }else{
@@ -510,14 +518,18 @@ const LocalDrive=(()=>{
       if(!(await adaptiveCheck(indices[t],indices[t+1])).safe)unsafeCount++;
     }
     const via=indices.slice(1,-1).map(idx=>{
-      const pt=line[idx],e=edges[idx-1];
-      if(!isTwoWay(e)&&rank(g,e)>=4){
-        const prev=line[idx-1],next=line[Math.min(L-1,idx+1)];
-        const dx=(next[0]-prev[0])*85300,dy=(next[1]-prev[1])*111100,len=Math.hypot(dx,dy);
-        if(len>1){
-          const ux=dx/len,uy=dy/len;
-          const nudged=[pt[0]+(3.5*uy)/85300,pt[1]+(-3.5*ux)/111100];
-          if(!check([nudged,nudged]).length)return nudged;
+      const pt=line[idx],e=edges[idx-1],u=g.from[e],v=g.to[e];
+      const dx=(g.x[v]-g.x[u])*0.0853,dy=(g.y[v]-g.y[u])*0.1111,len=Math.hypot(dx,dy);
+      if(len>1){
+        const ux=dx/len,uy=dy/len,r=rank(g,e);
+        const baseOff=r>=5?6.0:r===4?4.5:r===3?3.0:2.0;
+        const ename=g.labels?.(e)||'';
+        for(const off of [baseOff,baseOff*0.5]){
+          const cand=[pt[0]+(off*uy)/85300,pt[1]+(-off*ux)/111100];
+          if(check([cand,cand]).length)continue;
+          const near=nearest(g,cand,off+2);
+          const otherCloser=near.some(s=>s.d<off-0.5&&s.e!==e&&!(g.from[s.e]===v&&g.to[s.e]===u));
+          if(!otherCloser)return cand;
         }
       }
       return pt;
@@ -536,13 +548,13 @@ const LocalDrive=(()=>{
       return {message:(k?'终点':'起点')+'附近 '+(exact[k]?localRadius:extendedRadius)+' 米内未找到合适的接入道路。请在实际出入口重新选点。'};
     }
     const work=solveWorkspace(g),options=[];
-    const run=(p,q,s,t,weighted,preferMain=true)=>solve(g,p,q,s,t,check,signal,show,work,weighted,preferMain);
+    const run=(p,q,s,t,weighted,preferMain=true,pen=null)=>solve(g,p,q,s,t,check,signal,show,work,weighted,preferMain,pen);
     const add=(path,kind)=>{
       if(!path)return;
       const r=describe(g,path,check);
       if(r.route.distance<1)return;
-      const existing=options.find(o=>o.count===r.count&&Math.abs(o.route.distance-r.route.distance)<2&&
-        o.names.join('|')===r.names.join('|')&&metres(o.route.line[0],r.route.line[0])<1&&metres(o.route.line.at(-1),r.route.line.at(-1))<1);
+      const existing=options.find(o=>o.count===r.count&&Math.abs(o.route.distance-r.route.distance)<60&&
+        o.names.join('|')===r.names.join('|')&&metres(o.route.line[0],r.route.line[0])<5&&metres(o.route.line.at(-1),r.route.line.at(-1))<5);
       if(existing){if(kind==='经定泗路')existing.kind=kind;return;}
       const title=kind==='备选路线'&&r.names.includes('北清路')?'经北清路':kind;
       options.push({...r,kind:title,secondary:kind==='备选路线',_path:path});
@@ -551,11 +563,9 @@ const LocalDrive=(()=>{
     add(fast,'大路优先');
     if(!fast)return {message:'道路不连通，未找到可行的驾车路线。请改选实际出入口。'};
     if(options[0]?.count>0){
-      add(await run(a,b,starts,ends,true),'大路绕行');
-      if(metres(a,b)<20000)add(await run(a,b,starts,ends,true,false),'备选路线');
+      add(await run(a,b,starts,ends,true,true),'大路绕行');
+      if(metres(a,b)<80000)add(await run(a,b,starts,ends,true,false),'备选路线');
     }
-    // For this requested trip, also compare a westbound pass through Dingsi Road.
-    // Split only on the same directed edge; never splice opposite carriageways.
     const corridor=metres(a,[116.3551,40.0882])<800&&metres(b,[116.31365,40.1043])<850;
     if(corridor){
       const via=[116.35025,40.116392];
@@ -567,7 +577,20 @@ const LocalDrive=(()=>{
           start:left.start,finish:right.finish,visited:left.visited+right.visited},'经定泗路');
       }
     }
+    if(options.length<3){
+      const pen=new Set();
+      const addPen=edges=>{const n=edges.length;for(let i=Math.floor(n*0.2);i<Math.ceil(n*0.8);i++)pen.add(edges[i])};
+      for(const o of options)if(o.count===0)addPen(o._path.edges);
+      if(!pen.size)addPen(options[0]._path.edges);
+      add(await run(a,b,starts,ends,true,true,pen),'备选路线二');
+      if(options.length<3){
+        for(const o of options)if(o.count===0)addPen(o._path.edges);
+        add(await run(a,b,starts,ends,true,false,pen),'备选路线三');
+      }
+    }
     if(!options.length)return {message:'两点匹配到同一处道路，请重新选点。'};
+    options.sort((x,y)=>x.count-y.count||x.route.distance-y.route.distance);
+    if(options.length>3)options.length=3;
     show('正在验证高德自适应分段与必要途经点…');
     for(const o of options){
       const wp=await planWaypoints(g,o._path,check,signal,work,15);
@@ -575,7 +598,6 @@ const LocalDrive=(()=>{
       o.route.viaInfo={sufficient:wp.sufficient,unsafeCount:wp.unsafeCount,maxVia:wp.maxVia,verified:true};
       delete o._path;
     }
-    options.sort((x,y)=>x.count-y.count||Number(x.secondary)-Number(y.secondary)||(x.route.distance+4*x.minor)-(y.route.distance+4*y.minor));
     return {...options[0],options,corridor};
   }
   return {search,open,namesFor};
